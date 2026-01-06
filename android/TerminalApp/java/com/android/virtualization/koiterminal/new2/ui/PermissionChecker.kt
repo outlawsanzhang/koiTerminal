@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.android.virtualization.terminal.new2.ui.main.MainViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
 
 // Permissions required for fundamental VM functionality (e.g. notifications for background VM
 // service, host-guest networking).

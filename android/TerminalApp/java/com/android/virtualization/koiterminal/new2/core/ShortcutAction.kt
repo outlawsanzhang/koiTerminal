@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.view.KeyEvent
 import androidx.annotation.StringRes
-import com.android.virtualization.terminal.R
+import com.android.virtualization.koiterminal.R
 
 data class KeyCombination(
     val keyCode: Int,

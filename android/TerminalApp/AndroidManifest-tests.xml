@@ -14,13 +14,13 @@
      limitations under the License.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.android.virtualization.terminal">
+    package="com.android.virtualization.koiterminal">
 
     <application>
         <uses-library android:name="android.test.runner"/>
     </application>
 
     <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner"
-        android:targetPackage="com.android.virtualization.terminal"
+        android:targetPackage="com.android.virtualization.koiterminal"
         android:label="Test for Linux Terminal"/>
 </manifest>

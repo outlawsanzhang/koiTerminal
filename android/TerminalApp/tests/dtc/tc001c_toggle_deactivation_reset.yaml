@@ -5,7 +5,7 @@
 
 # Steps
 # 1. Install VM first (detects local image auto install)
-- open: 'Terminal'
+- open: 'koiTerminal'
 - wait_exist:
     text_contains: 'droid@debian'
     wait_sec: 900
@@ -25,11 +25,11 @@
 
 # 3. Launch again, should reset to Install screen
 - adb_shell: 'rm -f /sdcard/linux/images.tar.gz'
-- adb_shell: 'pm grant com.android.virtualization.terminal android.permission.RECORD_AUDIO'
-- adb_shell: 'pm grant com.android.virtualization.terminal android.permission.ACCESS_LOCAL_NETWORK'
-- adb_shell: 'pm grant com.android.virtualization.terminal android.permission.POST_NOTIFICATIONS'
+- adb_shell: 'pm grant com.android.virtualization.koiterminal android.permission.RECORD_AUDIO'
+- adb_shell: 'pm grant com.android.virtualization.koiterminal android.permission.ACCESS_LOCAL_NETWORK'
+- adb_shell: 'pm grant com.android.virtualization.koiterminal android.permission.POST_NOTIFICATIONS'
 - clear_all_recent_apps
-- open: 'Terminal'
+- open: 'koiTerminal'
 - assert_exist:
     text_contains: 'To launch Linux terminal, you need to download'
 

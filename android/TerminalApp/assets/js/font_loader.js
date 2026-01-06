@@ -16,7 +16,7 @@
                 font-style: normal;
             }
         `;
-        console.log(`[TerminalApp] Injected font face: ${cssFontName}`);
+        console.log(`[koiTerminal] Injected font face: ${cssFontName}`);
     };
 
     window.TerminalApp_loadFonts = async function(fontFamily) {
@@ -28,7 +28,7 @@
             } else {
                 window.dispatchEvent(new Event('resize'));
             }
-            console.log(`[TerminalApp] Set term.options.fontFamily to: ${cssFontName}`);
+            console.log(`[koiTerminal] Set term.options.fontFamily to: ${cssFontName}`);
         }
     };
 })();

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
 import android.app.Instrumentation
 import android.content.Context
@@ -45,7 +45,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiSelector
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.android.virtualization.terminal.R
+import com.android.virtualization.koiterminal.R
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -56,7 +56,7 @@ import org.junit.Rule
 
 private const val TAG = "TerminalTestHelper"
 
-const val PACKAGE_NAME = "com.android.virtualization.terminal"
+const val PACKAGE_NAME = "com.android.virtualization.koiterminal"
 const val SHELL_PROMPT = "droid@debian: ~"
 
 abstract class TerminalTestBase {

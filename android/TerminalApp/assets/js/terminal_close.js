@@ -16,12 +16,12 @@
 
 (function() {
     if (window.ttydSocket && typeof window.ttydSocket.close === 'function') {
-        console.log('[TerminalApp] Closing intercepted ttydSocket (1000)');
+        console.log('[koiTerminal] Closing intercepted ttydSocket (1000)');
         // Close with code 1000 (CLOSE_NORMAL) to prevent ttyd from reconnecting.
         // As seen in ttyd's html/src/components/terminal/xterm/index.ts:
         // if (event.code !== 1000 && doReconnect) { ... refreshToken().then(connect); }
         window.ttydSocket.close(1000);
     } else {
-        console.log('[TerminalApp] ttydSocket not found or already closed');
+        console.log('[koiTerminal] ttydSocket not found or already closed');
     }
 })();

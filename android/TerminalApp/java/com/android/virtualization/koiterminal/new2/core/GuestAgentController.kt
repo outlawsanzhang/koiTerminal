@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.annotation.RequiresNoPermission
 import android.content.Context
@@ -26,12 +26,12 @@ import com.android.virtualization.debian.aidl.IDebianService
 import com.android.virtualization.debian.aidl.IFileSystemObserverCallback
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
-import com.android.virtualization.terminal.ClipboardController
-import com.android.virtualization.terminal.DebianService
-import com.android.virtualization.terminal.DebianServiceBase
-import com.android.virtualization.terminal.PortsStateManager
-import com.android.virtualization.terminal.SftpClient
-import com.android.virtualization.terminal.StorageBalloonWorker
+import com.android.virtualization.koiterminal.ClipboardController
+import com.android.virtualization.koiterminal.DebianService
+import com.android.virtualization.koiterminal.DebianServiceBase
+import com.android.virtualization.koiterminal.PortsStateManager
+import com.android.virtualization.koiterminal.SftpClient
+import com.android.virtualization.koiterminal.StorageBalloonWorker
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import kotlinx.coroutines.CoroutineScope

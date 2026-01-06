@@ -1,4 +1,4 @@
-# Additional USB denylist for TerminalApp.
+# Additional USB denylist for koiTerminal.
 # Format: vendor_id:product_id (hexadecimal, 4 digits, lowercase)
 # Example:
 # 18d1:4ee7

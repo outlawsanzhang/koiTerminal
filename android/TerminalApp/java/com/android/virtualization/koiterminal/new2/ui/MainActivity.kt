@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.app.Activity
 import android.content.Intent
@@ -37,9 +37,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.android.virtualization.terminal.new2.core.ShortcutHandler
-import com.android.virtualization.terminal.new2.core.TerminalSessionRepository
-import com.android.virtualization.terminal.new2.ui.main.MainViewModel
+import com.android.virtualization.koiterminal.new2.core.ShortcutHandler
+import com.android.virtualization.koiterminal.new2.core.TerminalSessionRepository
+import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -155,19 +155,21 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val ACTION_NEW_WINDOW = "android.virtualization.terminal.action.NEW_WINDOW"
-        const val ACTION_OPEN_SETTINGS = "android.virtualization.terminal.action.OPEN_SETTINGS"
+        // For now, let's keep actions listed in the AndroidManifest.xml as is, and just rename the rest to koiterminal
+        // <action android:name="com.android.virtualization.terminal.action.SHARE_DIRECTORY" />
+        const val ACTION_NEW_WINDOW = "android.virtualization.koiterminal.action.NEW_WINDOW"
+        const val ACTION_OPEN_SETTINGS = "android.virtualization.koiterminal.action.OPEN_SETTINGS"
         const val ACTION_OPEN_SETTINGS_PORT =
-            "android.virtualization.terminal.action.OPEN_SETTINGS_PORT"
+            "android.virtualization.koiterminal.action.OPEN_SETTINGS_PORT"
         const val ACTION_OPEN_SETTINGS_KEEP_AWAKE =
-            "android.virtualization.terminal.action.OPEN_SETTINGS_KEEP_AWAKE"
+            "android.virtualization.koiterminal.action.OPEN_SETTINGS_KEEP_AWAKE"
         const val ACTION_PROMPT_GLOBAL_PORT_FORWARDING =
-            "android.virtualization.terminal.action.PROMPT_GLOBAL_PORT_FORWARDING"
+            "android.virtualization.koiterminal.action.PROMPT_GLOBAL_PORT_FORWARDING"
         const val ACTION_PROMPT_URL_FORWARDING =
-            "android.virtualization.terminal.action.PROMPT_URL_FORWARDING"
-        const val EXTRA_CONFIG_PATH = "com.android.virtualization.terminal.EXTRA_CONFIG_PATH"
-        const val EXTRA_REFERRER_APP = "com.android.virtualization.terminal.EXTRA_REFERRER_APP"
-        const val EXTRA_COMMAND_TOKEN = "com.android.virtualization.terminal.EXTRA_COMMAND_TOKEN"
+            "android.virtualization.koiterminal.action.PROMPT_URL_FORWARDING"
+        const val EXTRA_CONFIG_PATH = "com.android.virtualization.koiterminal.EXTRA_CONFIG_PATH"
+        const val EXTRA_REFERRER_APP = "com.android.virtualization.koiterminal.EXTRA_REFERRER_APP"
+        const val EXTRA_COMMAND_TOKEN = "com.android.virtualization.koiterminal.EXTRA_COMMAND_TOKEN"
     }
 }
 

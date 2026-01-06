@@ -1,6 +1,6 @@
 # Preconditions
 - include: 'preconditions.yaml'
-- adb_shell: 'pm disable com.android.virtualization.terminal'
+- adb_shell: 'pm disable com.android.virtualization.koiterminal'
 
 # Steps
 # Open Developer Options
@@ -37,4 +37,4 @@
 - press_home
 - open_app_drawer_from_home
 - wait_gone:
-    text: 'Terminal'
+    text: 'koiTerminal'

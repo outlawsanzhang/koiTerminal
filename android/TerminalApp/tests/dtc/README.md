@@ -1,6 +1,6 @@
 # Running Description to Code (DTC) Yaml Tests Manually
 
-This directory contains DTC (Description to Code) test scenario YAML files for verifying the TerminalApp installation, UI configurations, and lifecycle constraints.
+This directory contains DTC (Description to Code) test scenario YAML files for verifying the koiTerminalApp installation, UI configurations, and lifecycle constraints.
 
 Follow these steps to build the runner and execute these tests manually on a connected target device.
 

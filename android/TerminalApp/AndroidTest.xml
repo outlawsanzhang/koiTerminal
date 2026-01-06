@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE configuration [
-  <!ENTITY PACKAGE_NAME "com.android.virtualization.terminal">
+  <!ENTITY PACKAGE_NAME "com.android.virtualization.koiterminal">
   <!ENTITY SCREENSHOT_DIR "ferrochrome_screenshots">
 ]>
 <!-- Copyright 2026 The Android Open Source Project

@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
-import com.android.virtualization.terminal.Constants.TAG
+import com.android.virtualization.koiterminal.Constants.TAG
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException

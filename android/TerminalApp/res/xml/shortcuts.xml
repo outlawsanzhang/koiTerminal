@@ -20,10 +20,11 @@
         android:icon="@drawable/ic_shortcut_new_window"
         android:shortcutShortLabel="@string/shortcut_new_window"
         android:shortcutLongLabel="@string/shortcut_new_window">
+        <!-- Unfortunately ${applicationId} does not work here -->
         <intent
-            android:action="android.virtualization.terminal.action.NEW_WINDOW"
-            android:targetPackage="com.android.virtualization.terminal"
-            android:targetClass="com.android.virtualization.terminal.new2.ui.MainActivity" />
+            android:action="android.virtualization.koiterminal.action.NEW_WINDOW"
+            android:targetPackage="com.android.virtualization.koiterminal"
+            android:targetClass="com.android.virtualization.koiterminal.new2.ui.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="settings"
@@ -32,8 +33,8 @@
         android:shortcutShortLabel="@string/shortcut_settings"
         android:shortcutLongLabel="@string/shortcut_settings">
         <intent
-            android:action="android.virtualization.terminal.action.OPEN_SETTINGS"
-            android:targetPackage="com.android.virtualization.terminal"
-            android:targetClass="com.android.virtualization.terminal.new2.ui.MainActivity" />
+            android:action="android.virtualization.koiterminal.action.OPEN_SETTINGS"
+            android:targetPackage="com.android.virtualization.koiterminal"
+            android:targetClass="com.android.virtualization.koiterminal.new2.ui.MainActivity" />
     </shortcut>
 </shortcuts>

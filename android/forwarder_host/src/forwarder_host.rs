@@ -387,7 +387,7 @@ fn run_forwarder_host(cid: i32, jni_env: JNIEnv, jni_cb: JObject) -> Result<()> 
 
 /// JNI function for running forwarder_host.
 #[unsafe(no_mangle)]
-pub extern "C" fn Java_com_android_virtualization_terminal_ForwarderHost_run(
+pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_run(
     env: JNIEnv,
     _clazz: JClass,
     cid: jint,
@@ -413,7 +413,7 @@ pub extern "C" fn Java_com_android_virtualization_terminal_ForwarderHost_run(
 
 /// JNI function for terminating forwarder_host.
 #[unsafe(no_mangle)]
-pub extern "C" fn Java_com_android_virtualization_terminal_ForwarderHost_shutdown(
+pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_shutdown(
     _env: JNIEnv,
     _clazz: JClass,
 ) {
@@ -422,7 +422,7 @@ pub extern "C" fn Java_com_android_virtualization_terminal_ForwarderHost_shutdow
 
 /// JNI function for updating listening ports.
 #[unsafe(no_mangle)]
-pub extern "C" fn Java_com_android_virtualization_terminal_ForwarderHost_updateListeningPorts(
+pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_updateListeningPorts(
     env: JNIEnv,
     _clazz: JClass,
     ports: JIntArray,

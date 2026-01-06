@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -24,7 +24,7 @@ import android.net.Uri
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.android.virtualization.terminal.new2.core.SourceUriVerifier
+import com.android.virtualization.koiterminal.new2.core.SourceUriVerifier
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Before
@@ -110,7 +110,7 @@ class SecurityValidationTest {
         val invalidUris =
             listOf(
                 "file:///sdcard/test.txt",
-                "file:///data/user/0/com.android.virtualization.terminal/shared_prefs/prefs.xml",
+                "file:///data/user/0/com.android.virtualization.koiterminal/shared_prefs/prefs.xml",
                 "http://example.com/file.txt",
                 "https://example.com/file.txt",
                 "android-terminal://start?cmd=ls",

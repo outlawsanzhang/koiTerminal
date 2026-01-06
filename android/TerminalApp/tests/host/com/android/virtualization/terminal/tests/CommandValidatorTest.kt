@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
-import com.android.virtualization.terminal.new2.core.CommandValidator
+import com.android.virtualization.koiterminal.new2.core.CommandValidator
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith

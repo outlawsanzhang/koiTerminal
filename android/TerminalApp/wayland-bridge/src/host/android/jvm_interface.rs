@@ -41,7 +41,7 @@ where
 /// - `env` is a valid JNI environment pointer.
 /// - `java_motion_event` is a valid Java `MotionEvent` object.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_motionEventHandler<
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_motionEventHandler<
     'local,
 >(
     mut env: EnvUnowned<'local>,
@@ -77,7 +77,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_Application_moti
 /// - `env` is a valid JNI environment pointer.
 /// - `java_key_event` is a valid Java `KeyEvent` object.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_keyEventHandler<
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_keyEventHandler<
     'local,
 >(
     mut env: EnvUnowned<'local>,
@@ -100,7 +100,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_Application_keyE
 
 // Slim JNI naming wrapper
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_nativeEntry<'local>(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_nativeEntry<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     files_dir: JString<'local>,
@@ -126,7 +126,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_Application_nati
 /// - `env` is a valid JNI environment pointer.
 /// - `surface` is a valid Java `Surface` object.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_waylandSurfaceCreated<
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_waylandSurfaceCreated<
     'local,
 >(
     mut env: EnvUnowned<'local>,
@@ -151,7 +151,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_Application_wayl
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_waylandSurfaceChanged<
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_waylandSurfaceChanged<
     'local,
 >(
     mut _env: EnvUnowned<'local>,
@@ -171,7 +171,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_Application_wayl
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_waylandSurfaceEventNoArg<
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_waylandSurfaceEventNoArg<
     'local,
 >(
     mut _env: EnvUnowned<'local>,
@@ -195,7 +195,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_Application_wayl
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_android_virtualization_terminal_Application_openSocketFileOPath<
+pub extern "system" fn Java_com_android_virtualization_koiterminal_Application_openSocketFileOPath<
     'local,
 >(
     mut env: EnvUnowned<'local>,

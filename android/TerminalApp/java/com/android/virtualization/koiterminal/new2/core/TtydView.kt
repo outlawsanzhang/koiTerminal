@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.content.Context
 import android.content.Intent
@@ -39,10 +39,10 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import com.android.virtualization.terminal.CertificateUtils
-import com.android.virtualization.terminal.Constants
-import com.android.virtualization.terminal.TerminalView
-import com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+import com.android.virtualization.koiterminal.CertificateUtils
+import com.android.virtualization.koiterminal.Constants
+import com.android.virtualization.koiterminal.TerminalView
+import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
 import java.net.MalformedURLException
 import java.net.URL
 import java.security.cert.X509Certificate

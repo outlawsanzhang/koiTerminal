@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.view.KeyEvent
 import androidx.compose.foundation.clickable
@@ -39,9 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.new2.core.*
-import com.android.virtualization.terminal.new2.ui.main.ShortcutViewModel
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.new2.core.*
+import com.android.virtualization.koiterminal.new2.ui.main.ShortcutViewModel
 
 @Composable
 fun ShortcutSettingsPage(shortcutViewModel: ShortcutViewModel = viewModel()) {

@@ -139,8 +139,8 @@ java_test_host {
     srcs: [
         "client/src/com/android/virtualization/terminal/StringUtils.kt",
         "client/src/com/android/virtualization/terminal/GuestPathSanitizer.kt",
-        "java/com/android/virtualization/terminal/new2/core/CommandValidator.kt",
-        "java/com/android/virtualization/terminal/new2/core/ShareDirectoryIntentHelper.kt",
+        "java/com/android/virtualization/koiterminal/new2/core/CommandValidator.kt",
+        "java/com/android/virtualization/koiterminal/new2/core/ShareDirectoryIntentHelper.kt",
         "tests/host/**/*.kt",
     ],
     static_libs: [

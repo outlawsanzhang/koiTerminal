@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.content.Intent
 import android.icu.number.NumberFormatter
@@ -120,15 +120,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.system.virtualmachine.flags.Flags
-import com.android.virtualization.terminal.Application
-import com.android.virtualization.terminal.GraphicsManager
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.new2.core.OpenPort
-import com.android.virtualization.terminal.new2.core.SafUriResolver
-import com.android.virtualization.terminal.new2.core.VmController
-import com.android.virtualization.terminal.new2.ui.main.DisplayResolution
-import com.android.virtualization.terminal.new2.ui.main.MainViewModel
-import com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+import com.android.virtualization.koiterminal.Application
+import com.android.virtualization.koiterminal.GraphicsManager
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.new2.core.OpenPort
+import com.android.virtualization.koiterminal.new2.core.SafUriResolver
+import com.android.virtualization.koiterminal.new2.core.VmController
+import com.android.virtualization.koiterminal.new2.ui.main.DisplayResolution
+import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
 import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.log2

@@ -1,4 +1,4 @@
-namespace com.android.virtualization.terminal;
+namespace com.android.virtualization.koiterminal;
 
 table FileInfo {
   name: string;

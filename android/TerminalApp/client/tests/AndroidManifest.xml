@@ -14,16 +14,16 @@
      limitations under the License.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.android.virtualization.terminal.tests">
+    package="com.android.virtualization.koiterminal.tests">
 
     <application>
         <uses-library android:name="android.test.runner" />
-        <activity android:name="com.android.virtualization.terminal.LinuxVmManagerTest$TestableActivity"
+        <activity android:name="com.android.virtualization.koiterminal.LinuxVmManagerTest$TestableActivity"
                   android:exported="true" />
     </application>
 
     <instrumentation
         android:name="androidx.test.runner.AndroidJUnitRunner"
-        android:targetPackage="com.android.virtualization.terminal.tests"
+        android:targetPackage="com.android.virtualization.koiterminal.tests"
         android:label="Tests for LinuxVmManager" />
 </manifest>

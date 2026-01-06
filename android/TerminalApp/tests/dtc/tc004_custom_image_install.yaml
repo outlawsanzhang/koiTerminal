@@ -6,7 +6,7 @@
 - adb: 'push /tmp/images.tar.gz /sdcard/linux/images.tar.gz'
 
 # Steps
-- open: 'Terminal'
+- open: 'koiTerminal'
 
 # Expected: Auto install from local storage
 - assert_exist:

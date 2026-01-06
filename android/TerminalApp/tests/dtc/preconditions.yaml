@@ -3,10 +3,10 @@
 - adb_shell: 'rm -f /sdcard/linux/images.tar.gz'
 - adb_shell: 'input keyevent KEYCODE_WAKEUP'
 - adb_shell: 'wm dismiss-keyguard'
-- adb_shell: 'pm clear com.android.virtualization.terminal'
-- adb_shell: 'pm enable com.android.virtualization.terminal'
-- adb_shell: 'pm grant com.android.virtualization.terminal android.permission.RECORD_AUDIO'
-- adb_shell: 'pm grant com.android.virtualization.terminal android.permission.ACCESS_LOCAL_NETWORK'
-- adb_shell: 'pm grant com.android.virtualization.terminal android.permission.POST_NOTIFICATIONS'
+- adb_shell: 'pm clear com.android.virtualization.koiterminal'
+- adb_shell: 'pm enable com.android.virtualization.koiterminal'
+- adb_shell: 'pm grant com.android.virtualization.koiterminal android.permission.RECORD_AUDIO'
+- adb_shell: 'pm grant com.android.virtualization.koiterminal android.permission.ACCESS_LOCAL_NETWORK'
+- adb_shell: 'pm grant com.android.virtualization.koiterminal android.permission.POST_NOTIFICATIONS'
 - clear_all_recent_apps
 - press_home

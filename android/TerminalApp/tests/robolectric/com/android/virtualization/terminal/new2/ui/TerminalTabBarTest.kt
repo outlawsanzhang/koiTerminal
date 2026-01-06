@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
@@ -29,9 +29,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.new2.ui.main.TabBarState
-import com.android.virtualization.terminal.new2.ui.main.TerminalTabInfo
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.new2.ui.main.TabBarState
+import com.android.virtualization.koiterminal.new2.ui.main.TerminalTabInfo
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test

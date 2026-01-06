@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.os.SystemProperties
 
 public object Constants {
     const val TAG: String = "VmTerminalApp"
-    const val PREFIX: String = "com.android.virtualization.terminal."
+    const val PREFIX: String = "com.android.virtualization.koiterminal."
     const val GUEST_DOCUMENTS_PROVIDER_AUTHORITY: String = "${PREFIX}guestdocuments"
 
     val IS_EMULATOR: Boolean =

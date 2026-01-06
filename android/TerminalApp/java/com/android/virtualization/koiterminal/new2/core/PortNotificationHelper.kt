@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.app.Notification
 import android.app.NotificationManager
@@ -21,9 +21,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.new2.ui.MainActivity
-import com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.new2.ui.MainActivity
+import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
