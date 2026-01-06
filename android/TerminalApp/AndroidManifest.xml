@@ -49,7 +49,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:enabled="@bool/config_terminal_enabled"
+        android:enabled="true"
         android:name=".Application">
         <provider
             android:name=".TerminalStatusProvider"
