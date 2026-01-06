@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
 import android.content.Context
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.android.virtualization.terminal.DisplaySurfaceView
+import com.android.virtualization.koiterminal.DisplaySurfaceView
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
 import org.junit.Test

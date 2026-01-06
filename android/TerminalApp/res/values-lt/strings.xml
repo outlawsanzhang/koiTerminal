@@ -16,7 +16,7 @@
 
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="app_name" msgid="5597111707986572208">"Terminalas"</string>
+    <string name="app_name" msgid="5597111707986572208">"koiTerminalas"</string>
     <string name="action_settings" msgid="5729342767795123227">"Nustatymai"</string>
     <string name="more_options" msgid="5942878249887673034">"Daugiau parinkčių"</string>
     <string name="action_new_window" msgid="3841978986190779743">"Naujas langas"</string>

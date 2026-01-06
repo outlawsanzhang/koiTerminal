@@ -14,15 +14,15 @@
 #-keep class com.google.gson.stream.** { *; }
 
 # Application classes that will be serialized/deserialized over Gson
--keep class com.android.virtualization.terminal.ConfigJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$* { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$InputJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$AudioJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$DiskJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$PartitionJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$DisplayJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$GpuJson { <fields>; }
--keep class com.android.virtualization.terminal.ConfigJson$SharedPathJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$* { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$InputJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$AudioJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$DiskJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$PartitionJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$DisplayJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$GpuJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ConfigJson$SharedPathJson { <fields>; }
 
 # Prevent proguard from stripping interface information from TypeAdapter, TypeAdapterFactory,
 # JsonSerializer, JsonDeserializer instances (so they can be used in @JsonAdapter)
@@ -64,14 +64,14 @@
 -keep class android.system.virtualizationcommon.** { *; }
 
 # Keep VmController and its inner classes/callbacks
--keep class com.android.virtualization.terminal.new2.core.VmController { *; }
--keep class com.android.virtualization.terminal.new2.core.VmController$* { *; }
+-keep class com.android.virtualization.koiterminal.new2.core.VmController { *; }
+-keep class com.android.virtualization.koiterminal.new2.core.VmController$* { *; }
 
 # Keep GuestAgentController as it's used by VmController
--keep class com.android.virtualization.terminal.new2.core.GuestAgentController { *; }
--keep class com.android.virtualization.terminal.new2.core.GuestAgentController$* { *; }
+-keep class com.android.virtualization.koiterminal.new2.core.GuestAgentController { *; }
+-keep class com.android.virtualization.koiterminal.new2.core.GuestAgentController$* { *; }
 
 # Keep UI entry points
--keep class com.android.virtualization.terminal.new2.ui.MainActivity { *; }
--keep class com.android.virtualization.terminal.Application { *; }
+-keep class com.android.virtualization.koiterminal.new2.ui.MainActivity { *; }
+-keep class com.android.virtualization.koiterminal.Application { *; }
 

@@ -13,16 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui.main
+package com.android.virtualization.koiterminal.new2.ui.main
 
 import android.app.Application
 import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
-import com.android.virtualization.terminal.new2.core.KeyCombination
-import com.android.virtualization.terminal.new2.core.ShortcutAction
-import com.android.virtualization.terminal.new2.core.ShortcutManager
-import com.android.virtualization.terminal.new2.core.ShortcutMode
-import com.android.virtualization.terminal.new2.core.ShortcutScope
+import com.android.virtualization.koiterminal.new2.core.KeyCombination
+import com.android.virtualization.koiterminal.new2.core.ShortcutAction
+import com.android.virtualization.koiterminal.new2.core.ShortcutManager
+import com.android.virtualization.koiterminal.new2.core.ShortcutMode
+import com.android.virtualization.koiterminal.new2.core.ShortcutScope
 
 class ShortcutViewModel(application: Application) : AndroidViewModel(application) {
     private val manager = ShortcutManager.getInstance(application)

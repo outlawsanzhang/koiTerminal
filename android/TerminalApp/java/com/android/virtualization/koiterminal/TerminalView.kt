@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.content.Context
 import android.graphics.Rect
@@ -34,7 +34,7 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.android.virtualization.terminal.Constants.TAG
+import com.android.virtualization.koiterminal.Constants.TAG
 import java.io.IOException
 
 open class TerminalView constructor(context: Context, attrs: AttributeSet?) :

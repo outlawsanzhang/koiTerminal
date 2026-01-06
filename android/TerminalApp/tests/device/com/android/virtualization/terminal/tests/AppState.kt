@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
 sealed class AppState(val ord: Int) {
     object Unidentified : AppState(-2)

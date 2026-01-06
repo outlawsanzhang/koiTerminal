@@ -52,7 +52,7 @@ const FLATBUFFER_DEFAULT_CAPACITY: usize = 1024;
 mod file_info_generated {
     include!(concat!(env!("OUT_DIR"), "/file_info_generated.rs"));
 }
-use file_info_generated::com::android::virtualization::terminal as fb;
+use file_info_generated::com::android::virtualization::koiterminal as fb;
 struct SftpState {
     sftp: Sftp,
     active_transfers:
@@ -373,7 +373,7 @@ fn init_logger() {
 /// * Ownership of the underlying file descriptor is transferred to the native layer. The caller
 ///   must not close or access the descriptor after calling this function.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeInit(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeInit(
     mut env: JNIEnv,
     _class: JClass,
     pfd: JObject,
@@ -506,7 +506,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * The caller must ensure no other threads are concurrently invoking JNI methods with this
 ///   pointer when it is closed.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeClose(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeClose(
     _env: JNIEnv,
     _class: JClass,
     ptr: jlong,
@@ -572,7 +572,7 @@ async fn canonicalize_and_validate_parent_path(
 /// * `ptr` must be a valid, non-null pointer pointing to an initialized `SftpState` that is valid
 ///   for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeListDir(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeListDir(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -646,7 +646,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * `ptr` must be a valid, non-null pointer pointing to an initialized `SftpState` that is valid
 ///   for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeStat(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeStat(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -723,7 +723,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * `transfer_id` must be a unique ID managed by the Java/Kotlin side to identify this active
 ///   transfer for cancellation.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeReadFile(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeReadFile(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -762,7 +762,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * `transfer_id` must be a unique ID managed by the Java/Kotlin side to identify this active
 ///   transfer for cancellation.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeWriteFile(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeWriteFile(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -794,7 +794,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * If `ptr` is non-null, it must be a valid pointer pointing to an initialized `SftpState` that
 ///   is valid for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeCancelTransfer(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeCancelTransfer(
     _env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -817,7 +817,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * `ptr` must be a valid, non-null pointer pointing to an initialized `SftpState` that is valid
 ///   for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeCreateDirectory(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeCreateDirectory(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -850,7 +850,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * `ptr` must be a valid, non-null pointer pointing to an initialized `SftpState` that is valid
 ///   for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeCreateFile(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeCreateFile(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -895,7 +895,7 @@ async fn validate_remove_path(
 /// * `ptr` must be a valid, non-null pointer pointing to an initialized `SftpState` that is valid
 ///   for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeRemoveDirectory(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeRemoveDirectory(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -928,7 +928,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 /// * `ptr` must be a valid, non-null pointer pointing to an initialized `SftpState` that is valid
 ///   for reads.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeRemoveFile(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeRemoveFile(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -962,7 +962,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 ///   for reads.
 /// * `old_path` and `new_path` must be valid, non-null Java `JString` objects.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeRename(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeRename(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,
@@ -1006,7 +1006,7 @@ pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativ
 ///   for reads.
 /// * `source_path` and `target_path` must be valid, non-null Java `JString` objects.
 #[no_mangle]
-pub extern "system" fn Java_com_android_virtualization_terminal_SftpClient_nativeCopyFile(
+pub extern "system" fn Java_com_android_virtualization_koiterminal_SftpClient_nativeCopyFile(
     mut env: JNIEnv,
     _this: JObject,
     ptr: jlong,

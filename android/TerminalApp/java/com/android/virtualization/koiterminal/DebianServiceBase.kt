@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import com.android.virtualization.debian.aidl.IFileSystemObserverCallback
 import com.android.virtualization.debian.aidl.ISftpServerCallback

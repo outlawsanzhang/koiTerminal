@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.content.ContentResolver
 import android.content.Context
@@ -34,7 +34,8 @@ import com.android.internal.util.Preconditions
 import com.android.system.virtualmachine.flags.Flags
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
-import com.android.virtualization.terminal.new2.core.VmController
+import com.android.virtualization.koiterminal.new2.core.VmController
+import com.android.virtualization.terminal.GuestPathSanitizer
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.annotation.RequiresNoPermission
 import android.content.Context
@@ -31,10 +31,10 @@ import com.android.virtualization.debian.aidl.IVmUrlCallback
 import com.android.virtualization.debian.aidl.IVmUrlResponseCallback
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
-import com.android.virtualization.terminal.Constants.TAG
-import com.android.virtualization.terminal.ForwarderHost.ForwardingCallback
-import com.android.virtualization.terminal.new2.core.VmUriHandler
-import com.android.virtualization.terminal.new2.ui.MainActivity
+import com.android.virtualization.koiterminal.Constants.TAG
+import com.android.virtualization.koiterminal.ForwarderHost.ForwardingCallback
+import com.android.virtualization.koiterminal.new2.core.VmUriHandler
+import com.android.virtualization.koiterminal.new2.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -196,8 +196,8 @@ internal class DebianService(
     private class VmActivePortsListener(private val portsStateManager: PortsStateManager) :
         IVmActivePortListener.Stub() {
         override fun reportActivePorts(ports: List<IVmActivePortListener.ActivePort>) {
-            val portsList: List<com.android.virtualization.terminal.ActivePort> = ports.map {
-                com.android.virtualization.terminal.ActivePort(it.port, it.comm)
+            val portsList: List<com.android.virtualization.koiterminal.ActivePort> = ports.map {
+                com.android.virtualization.koiterminal.ActivePort(it.port, it.comm)
             }
             portsStateManager.updateActivePorts(portsList)
         }

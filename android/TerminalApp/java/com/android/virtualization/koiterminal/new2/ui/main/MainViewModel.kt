@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui.main
+package com.android.virtualization.koiterminal.new2.ui.main
 
 import android.app.Application
 import android.content.Context
@@ -29,25 +29,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.android.virtualization.koiterminal.Logger
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.SftpClient
+import com.android.virtualization.koiterminal.new2.core.CopyAndRunParams
+import com.android.virtualization.koiterminal.new2.core.InstallState
+import com.android.virtualization.koiterminal.new2.core.Installer
+import com.android.virtualization.koiterminal.new2.core.PendingCommand
+import com.android.virtualization.koiterminal.new2.core.SourceUriVerifier
+import com.android.virtualization.koiterminal.new2.core.TerminalAddress
+import com.android.virtualization.koiterminal.new2.core.TerminalSessionRepository
+import com.android.virtualization.koiterminal.new2.core.ThemeRepository
+import com.android.virtualization.koiterminal.new2.core.VmController
+import com.android.virtualization.koiterminal.new2.core.VmState
+import com.android.virtualization.koiterminal.new2.core.VmUriHandler
+import com.android.virtualization.koiterminal.new2.ui.MANDATORY_PERMISSIONS
+import com.android.virtualization.koiterminal.new2.ui.MainActivity
+import com.android.virtualization.koiterminal.new2.ui.SettingsDestination
+import com.android.virtualization.koiterminal.new2.ui.TerminalIntentActivity
 import com.android.virtualization.terminal.GuestPathSanitizer
-import com.android.virtualization.terminal.Logger
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.SftpClient
-import com.android.virtualization.terminal.new2.core.CopyAndRunParams
-import com.android.virtualization.terminal.new2.core.InstallState
-import com.android.virtualization.terminal.new2.core.Installer
-import com.android.virtualization.terminal.new2.core.PendingCommand
-import com.android.virtualization.terminal.new2.core.SourceUriVerifier
-import com.android.virtualization.terminal.new2.core.TerminalAddress
-import com.android.virtualization.terminal.new2.core.TerminalSessionRepository
-import com.android.virtualization.terminal.new2.core.ThemeRepository
-import com.android.virtualization.terminal.new2.core.VmController
-import com.android.virtualization.terminal.new2.core.VmState
-import com.android.virtualization.terminal.new2.core.VmUriHandler
-import com.android.virtualization.terminal.new2.ui.MANDATORY_PERMISSIONS
-import com.android.virtualization.terminal.new2.ui.MainActivity
-import com.android.virtualization.terminal.new2.ui.SettingsDestination
-import com.android.virtualization.terminal.new2.ui.TerminalIntentActivity
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -25,9 +25,10 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.android.virtualization.terminal.new2.core.Installer
-import com.android.virtualization.terminal.new2.core.VmController
-import com.android.virtualization.terminal.new2.core.VmState
+import com.android.virtualization.koiterminal.new2.core.Installer
+import com.android.virtualization.koiterminal.new2.core.VmController
+import com.android.virtualization.koiterminal.new2.core.VmState
+import com.android.virtualization.terminal.LinuxVmManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,21 +38,22 @@ import kotlinx.coroutines.launch
 /**
  * ContentProvider that exposes Linux VM status to system/privileged clients.
  *
- * Protected by MANAGE_TERMINAL permission.
+ * Protected by ....koiterminal.MANAGE_TERMINAL permission. Which nobody has for now.
  */
 class TerminalStatusProvider : ContentProvider() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate(): Boolean {
         val ctx = context ?: return false
+        val statusUri = KoiVmManager.getInstance(ctx).statusUri
         scope.launch {
             VmController.vmState.collectLatest {
-                ctx.contentResolver.notifyChange(LinuxVmManager.STATUS_URI, null)
+                ctx.contentResolver.notifyChange(statusUri, null)
             }
         }
         scope.launch {
             Installer.installState.collectLatest {
-                ctx.contentResolver.notifyChange(LinuxVmManager.STATUS_URI, null)
+                ctx.contentResolver.notifyChange(statusUri, null)
             }
         }
         scope.launch {
@@ -60,11 +62,11 @@ class TerminalStatusProvider : ContentProvider() {
                 .addObserver(
                     object : DefaultLifecycleObserver {
                         override fun onStart(owner: LifecycleOwner) {
-                            ctx.contentResolver.notifyChange(LinuxVmManager.STATUS_URI, null)
+                            ctx.contentResolver.notifyChange(statusUri, null)
                         }
 
                         override fun onStop(owner: LifecycleOwner) {
-                            ctx.contentResolver.notifyChange(LinuxVmManager.STATUS_URI, null)
+                            ctx.contentResolver.notifyChange(statusUri, null)
                         }
                     }
                 )
@@ -96,13 +98,13 @@ class TerminalStatusProvider : ContentProvider() {
             LinuxVmManager.METHOD_IS_AUTO_PORT_FORWARD_ENABLED -> {
                 val prefs =
                     ctx.getSharedPreferences(
-                        com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+                        com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
                             .PREFS_NAME,
                         android.content.Context.MODE_PRIVATE,
                     )
                 val enabled =
                     prefs.getBoolean(
-                        com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+                        com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
                             .KEY_AUTO_FORWARD_ALL_PORTS,
                         false,
                     )
@@ -116,14 +118,14 @@ class TerminalStatusProvider : ContentProvider() {
                         ?: false
                 val prefs =
                     ctx.getSharedPreferences(
-                        com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+                        com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
                             .PREFS_NAME,
                         android.content.Context.MODE_PRIVATE,
                     )
                 prefs
                     .edit()
                     .putBoolean(
-                        com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+                        com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
                             .KEY_AUTO_FORWARD_ALL_PORTS,
                         enabled,
                     )

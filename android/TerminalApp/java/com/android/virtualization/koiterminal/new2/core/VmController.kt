@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -39,20 +39,20 @@ import com.android.system.virtualmachine.flags.Flags
 import com.android.virtualization.debian.aidl.IDebianService
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
-import com.android.virtualization.terminal.AndroidToVmBridge
-import com.android.virtualization.terminal.Application
-import com.android.virtualization.terminal.CertificateUtils
-import com.android.virtualization.terminal.ConfigJson
-import com.android.virtualization.terminal.Constants
-import com.android.virtualization.terminal.Constants.adjustTimeout
-import com.android.virtualization.terminal.GraphicsManager
-import com.android.virtualization.terminal.InstalledImage
-import com.android.virtualization.terminal.InstalledImage.Companion.roundUp
-import com.android.virtualization.terminal.Logger
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.SftpClient
-import com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
-import com.android.virtualization.terminal.new2.util.LoggingMutableStateFlow
+import com.android.virtualization.koiterminal.AndroidToVmBridge
+import com.android.virtualization.koiterminal.Application
+import com.android.virtualization.koiterminal.CertificateUtils
+import com.android.virtualization.koiterminal.ConfigJson
+import com.android.virtualization.koiterminal.Constants
+import com.android.virtualization.koiterminal.Constants.adjustTimeout
+import com.android.virtualization.koiterminal.GraphicsManager
+import com.android.virtualization.koiterminal.InstalledImage
+import com.android.virtualization.koiterminal.InstalledImage.Companion.roundUp
+import com.android.virtualization.koiterminal.Logger
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.SftpClient
+import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
+import com.android.virtualization.koiterminal.new2.util.LoggingMutableStateFlow
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.Executors

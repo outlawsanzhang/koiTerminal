@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.content.Context
 import android.util.AttributeSet
@@ -21,7 +21,7 @@ import android.util.Base64
 import android.util.Log
 import android.view.KeyEvent
 import android.webkit.JavascriptInterface
-import com.android.virtualization.terminal.TerminalView
+import com.android.virtualization.koiterminal.TerminalView
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream

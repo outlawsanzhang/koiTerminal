@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.graphics.Color as AndroidGraphicsColor
 import android.os.SystemClock
@@ -98,21 +98,21 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Popup
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.TerminalView
-import com.android.virtualization.terminal.new2.core.ShortcutHandler
-import com.android.virtualization.terminal.new2.core.TerminalAddress
-import com.android.virtualization.terminal.new2.core.TerminalTheme
-import com.android.virtualization.terminal.new2.core.TtydView
-import com.android.virtualization.terminal.new2.core.VmController
-import com.android.virtualization.terminal.new2.ui.main.MainViewModel
-import com.android.virtualization.terminal.new2.ui.main.SettingsTabInfo
-import com.android.virtualization.terminal.new2.ui.main.TabBarState
-import com.android.virtualization.terminal.new2.ui.main.TabInfo
-import com.android.virtualization.terminal.new2.ui.main.TerminalTabInfo
-import com.android.virtualization.terminal.new2.ui.main.TerminalUiState
-import com.android.virtualization.terminal.new2.ui.main.TerminalViewModel
-import com.android.virtualization.terminal.new2.ui.main.ThemeViewModel
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.TerminalView
+import com.android.virtualization.koiterminal.new2.core.ShortcutHandler
+import com.android.virtualization.koiterminal.new2.core.TerminalAddress
+import com.android.virtualization.koiterminal.new2.core.TerminalTheme
+import com.android.virtualization.koiterminal.new2.core.TtydView
+import com.android.virtualization.koiterminal.new2.core.VmController
+import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.SettingsTabInfo
+import com.android.virtualization.koiterminal.new2.ui.main.TabBarState
+import com.android.virtualization.koiterminal.new2.ui.main.TabInfo
+import com.android.virtualization.koiterminal.new2.ui.main.TerminalTabInfo
+import com.android.virtualization.koiterminal.new2.ui.main.TerminalUiState
+import com.android.virtualization.koiterminal.new2.ui.main.TerminalViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.ThemeViewModel
 import kotlinx.coroutines.yield
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

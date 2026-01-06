@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
-import com.android.virtualization.terminal.GuestPathSanitizer
+import com.android.virtualization.koiterminal.GuestPathSanitizer
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Test

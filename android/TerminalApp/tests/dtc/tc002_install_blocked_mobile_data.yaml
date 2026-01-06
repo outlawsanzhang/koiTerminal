@@ -4,7 +4,7 @@
 - adb_shell: 'svc wifi disable'
 
 # Steps
-- open: 'Terminal'
+- open: 'koiTerminal'
 
 # Verify Wi-Fi only is enabled (default)
 - assert_exist:

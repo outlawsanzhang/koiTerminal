@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.tests
+package com.android.virtualization.koiterminal.tests
 
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ActivityScenario
-import com.android.virtualization.terminal.new2.ui.MainActivity
+import com.android.virtualization.koiterminal.new2.ui.MainActivity
 
 class ActivityManager(val scenario: ActivityScenario<MainActivity>, var activity: MainActivity) {
     companion object {

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal
+package com.android.virtualization.koiterminal
 
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -51,7 +51,7 @@ class FileExposer : DocumentsProvider() {
         // const val ROOT_FILES_DOCUMENT_ID = "ROOTDIR_FILES"
         const val BIN_TYPE = "application/octet-stream"
         const val TAG: String = "VmTerminalApp.FileExposer"
-        const val DEFAULT_APPID = "com.android.virtualization.terminal"
+        const val DEFAULT_APPID = "com.android.virtualization.koiterminal"
     }
     
     @UiThread
@@ -73,7 +73,7 @@ class FileExposer : DocumentsProvider() {
                 with(row) {
                     add(DocumentsContract.Root.COLUMN_ROOT_ID, ROOT_FILES_ID)
                     add(DocumentsContract.Root.COLUMN_ICON, R.drawable.ic_launcher_foreground)
-                    add(DocumentsContract.Root.COLUMN_TITLE, context?.getString(R.string.app_name) ?: "Terminal")
+                    add(DocumentsContract.Root.COLUMN_TITLE, context?.getString(R.string.app_name) ?: "koiTerminal")
                     add(DocumentsContract.Root.COLUMN_FLAGS, DocumentsContract.Root.FLAG_SUPPORTS_CREATE)
                     add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, ".")
                 }

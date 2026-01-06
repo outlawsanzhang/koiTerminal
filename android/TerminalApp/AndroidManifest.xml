@@ -16,7 +16,9 @@
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    package="com.android.virtualization.terminal">
+    package="com.android.virtualization.koiterminal"
+    android:versionCode="2025122500"
+    android:versionName="2025122500">
 
     <queries>
         <package android:name="com.google.android.apps.internal.betterbug" />
@@ -38,7 +40,7 @@
     <uses-feature android:name="android.software.virtualization_framework" android:required="true" />
 
     <permission
-        android:name="com.android.virtualization.terminal.permission.MANAGE_TERMINAL"
+        android:name="${applicationId}.permission.MANAGE_TERMINAL"
         android:protectionLevel="signature|preinstalled" />
 
     <application
@@ -53,11 +55,11 @@
         android:name=".Application">
         <provider
             android:name=".TerminalStatusProvider"
-            android:authorities="com.android.virtualization.terminal.provider"
+            android:authorities="${applicationId}.provider"
             android:exported="true"
-            android:permission="com.android.virtualization.terminal.permission.MANAGE_TERMINAL" />
+            android:permission="${applicationId}.permission.MANAGE_TERMINAL" />
         <meta-data
-            android:name="com.android.virtualization.terminal.ENABLED_BY_DEFAULT"
+            android:name="${applicationId}.ENABLED_BY_DEFAULT"
             android:value="@bool/config_terminal_enabled" />
         <activity android:name=".new2.ui.MainActivity"
                   android:exported="true"
@@ -108,7 +110,7 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""
-            android:permission="com.android.virtualization.terminal.permission.MANAGE_TERMINAL"
+            android:permission="${applicationId}.permission.MANAGE_TERMINAL"
             android:exported="true"
             android:requireContentUriPermissionFromCaller="read">
             <intent-filter android:label="@string/app_name">
@@ -130,7 +132,7 @@
             android:value="true" />
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.android.virtualization.terminal.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
@@ -139,7 +141,7 @@
         </provider>
         <provider
             android:name=".GuestDocumentsProvider"
-            android:authorities="com.android.virtualization.terminal.guestdocuments"
+            android:authorities="${applicationId}.guestdocuments"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">
@@ -148,7 +150,7 @@
             </intent-filter>
         </provider>
         <provider
-            android:name="com.android.virtualization.terminal.FileExposer"
+            android:name=".FileExposer"
             android:authorities="${applicationId}.documents"
             android:exported="true"
             android:grantUriPermissions="true"

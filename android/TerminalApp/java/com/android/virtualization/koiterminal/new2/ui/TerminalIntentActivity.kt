@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.virtualization.terminal.new2.ui
+package com.android.virtualization.koiterminal.new2.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -70,17 +70,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.android.system.virtualmachine.flags.Flags
-import com.android.virtualization.terminal.GuestPathSanitizer
+import com.android.virtualization.koiterminal.GuestPathSanitizer
+import com.android.virtualization.koiterminal.LinuxVmManager
+import com.android.virtualization.koiterminal.R
+import com.android.virtualization.koiterminal.new2.core.CommandValidator
+import com.android.virtualization.koiterminal.new2.core.InstallState
+import com.android.virtualization.koiterminal.new2.core.Installer
+import com.android.virtualization.koiterminal.new2.core.SafUriResolver
+import com.android.virtualization.koiterminal.new2.core.ShareDirectoryIntentHelper
+import com.android.virtualization.koiterminal.new2.core.SourceUriVerifier
+import com.android.virtualization.koiterminal.new2.core.TerminalSessionRepository
+import com.android.virtualization.koiterminal.new2.core.VmController
 import com.android.virtualization.terminal.LinuxVmManager
-import com.android.virtualization.terminal.R
-import com.android.virtualization.terminal.new2.core.CommandValidator
-import com.android.virtualization.terminal.new2.core.InstallState
-import com.android.virtualization.terminal.new2.core.Installer
-import com.android.virtualization.terminal.new2.core.SafUriResolver
-import com.android.virtualization.terminal.new2.core.ShareDirectoryIntentHelper
-import com.android.virtualization.terminal.new2.core.SourceUriVerifier
-import com.android.virtualization.terminal.new2.core.TerminalSessionRepository
-import com.android.virtualization.terminal.new2.core.VmController
+import com.android.virtualization.terminal.GuestPathSanitizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -393,12 +395,12 @@ class TerminalIntentActivity : ComponentActivity() {
         private const val TAG = "TerminalIntentActivity"
         const val ACTION_SHARE_DIRECTORY = ShareDirectoryIntentHelper.ACTION_SHARE_DIRECTORY
         const val EXTRA_APPROVED_COMMAND =
-            "com.android.virtualization.terminal.EXTRA_APPROVED_COMMAND"
+            "com.android.virtualization.koiterminal.EXTRA_APPROVED_COMMAND"
         const val EXTRA_DESTINATION_PATH =
-            "com.android.virtualization.terminal.EXTRA_DESTINATION_PATH"
-        const val EXTRA_COMMAND_TOKEN = "com.android.virtualization.terminal.EXTRA_COMMAND_TOKEN"
-        const val EXTRA_GO_BACKGROUND = "com.android.virtualization.terminal.EXTRA_GO_BACKGROUND"
-        const val EXTRA_CALLING_UID = "com.android.virtualization.terminal.EXTRA_CALLING_UID"
+            "com.android.virtualization.koiterminal.EXTRA_DESTINATION_PATH"
+        const val EXTRA_COMMAND_TOKEN = "com.android.virtualization.koiterminal.EXTRA_COMMAND_TOKEN"
+        const val EXTRA_GO_BACKGROUND = "com.android.virtualization.koiterminal.EXTRA_GO_BACKGROUND"
+        const val EXTRA_CALLING_UID = "com.android.virtualization.koiterminal.EXTRA_CALLING_UID"
     }
 }
 

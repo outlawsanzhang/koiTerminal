@@ -110,7 +110,7 @@ pub fn create_wayland_activity(width_in_pixels: i32, height_in_pixels: i32) -> u
     let window_dims_jni = &[JValue::Int(width_in_pixels), JValue::Int(height_in_pixels)];
     let result = call_within_jvm_env::<_, _, jni::errors::Error>(|jnienv| {
         let call_result = jnienv.call_static_method(
-            jni_str!("com/android/virtualization/terminal/Application"),
+            jni_str!("com/android/virtualization/koiterminal/Application"),
             jni_str!("createWaylandActivity"), // Method name
             jni_sig!("(II)J"),                 // JNI signature: (II) -> long
             window_dims_jni,                   // Window Dimension arguments
@@ -133,7 +133,7 @@ pub fn close_wayland_activity(activity_id: u64) {
     let activity_id_jni = &[JValue::Long(activity_id as i64)];
     let result = call_within_jvm_env::<_, _, jni::errors::Error>(|jnienv| {
         let call_result = jnienv.call_static_method(
-            jni_str!("com/android/virtualization/terminal/Application"),
+            jni_str!("com/android/virtualization/koiterminal/Application"),
             jni_str!("closeWaylandActivity"),
             jni_sig!("(J)V"),
             activity_id_jni,

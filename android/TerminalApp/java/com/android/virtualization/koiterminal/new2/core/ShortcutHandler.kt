@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.virtualization.terminal.new2.core
+package com.android.virtualization.koiterminal.new2.core
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
-import com.android.virtualization.terminal.new2.ui.main.MainViewModel
-import com.android.virtualization.terminal.new2.ui.main.ShortcutViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.ShortcutViewModel
 
 object ShortcutHandler {
     fun dispatch(activity: ComponentActivity, event: KeyEvent): Boolean {
@@ -81,12 +81,12 @@ object ShortcutHandler {
             }
             ShortcutAction.FONT_ZOOM_IN -> {
                 val settingsViewModel =
-                    com.android.virtualization.terminal.new2.ui.main.TerminalViewModel
+                    com.android.virtualization.koiterminal.new2.ui.main.TerminalViewModel
                         .getSharedSettingsViewModel(activity.application)
                 val currentSize = settingsViewModel.fontSize.value
                 if (
                     currentSize <
-                        com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+                        com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
                             .MAX_FONT_SIZE
                 ) {
                     settingsViewModel.setFontSize(currentSize + 1)
@@ -95,12 +95,12 @@ object ShortcutHandler {
             }
             ShortcutAction.FONT_ZOOM_OUT -> {
                 val settingsViewModel =
-                    com.android.virtualization.terminal.new2.ui.main.TerminalViewModel
+                    com.android.virtualization.koiterminal.new2.ui.main.TerminalViewModel
                         .getSharedSettingsViewModel(activity.application)
                 val currentSize = settingsViewModel.fontSize.value
                 if (
                     currentSize >
-                        com.android.virtualization.terminal.new2.ui.main.SettingsViewModel
+                        com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
                             .MIN_FONT_SIZE
                 ) {
                     settingsViewModel.setFontSize(currentSize - 1)
@@ -109,7 +109,7 @@ object ShortcutHandler {
             }
             ShortcutAction.FONT_ZOOM_RESET -> {
                 val settingsViewModel =
-                    com.android.virtualization.terminal.new2.ui.main.TerminalViewModel
+                    com.android.virtualization.koiterminal.new2.ui.main.TerminalViewModel
                         .getSharedSettingsViewModel(activity.application)
                 settingsViewModel.resetFontSize()
                 return true
