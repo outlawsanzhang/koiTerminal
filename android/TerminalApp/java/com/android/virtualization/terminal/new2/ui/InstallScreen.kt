@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.settingslib.widget.theme.illustration.R as IllustrationThemeR
 import com.android.virtualization.terminal.R
+import com.android.virtualization.terminal.ImageArchive
 import com.android.virtualization.terminal.new2.core.InstallState
 import com.android.virtualization.terminal.new2.ui.main.InstallViewModel
 
@@ -123,7 +124,7 @@ fun InstallScreen(snackbarHostState: SnackbarHostState, viewModel: InstallViewMo
                     isUpgrade = isUpgrade,
                     showWifiOnly = showWifiOnly,
                     onWifiOnlyChange = { viewModel.setWifiOnly(it) },
-                    onInstall = { if (isUpgrade) viewModel.upgradeVm() else viewModel.installVm() },
+                    onInstall = { if (ImageArchive.isLocalImage()) { if (isUpgrade) viewModel.upgradeVm() else viewModel.installVm() } },
                 )
             } else if (state.isStarted()) {
                 InstallScreenProgress(

@@ -303,7 +303,10 @@ object Installer {
             val e = 0
             for (retryCount in 1..3) {
                 try {
-                    _totalImageSizeBytes.value = ImageArchive.getDefault().getSize()
+                    val image = ImageArchive.getDefault()
+                    if (image.exists()) {
+                        _totalImageSizeBytes.value = image.getSize()
+                    }
                     return@withContext
                 } catch (e: IOException) {
                     delay(1000)
@@ -325,7 +328,7 @@ object Installer {
             Log.d("Installer", "cannot install because wifi not available")
             return false
         }
-        return true
+        return false // Do not install over network
     }
 
     /**
