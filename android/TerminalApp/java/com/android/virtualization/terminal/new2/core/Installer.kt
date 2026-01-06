@@ -286,8 +286,10 @@ object Installer {
                 return@withContext
             }
 
+            Log.i("Installer", "installedImage.isInstalled() = ${installedImage.isInstalled()}")
             val state =
                 if (installedImage.isInstalled()) {
+                    Log.i("Installer", "installedImage.isCompatible() = ${installedImage.isCompatible(context)}")
                     if (installedImage.isCompatible(context)) {
                         InstallState.Installed
                     } else {
