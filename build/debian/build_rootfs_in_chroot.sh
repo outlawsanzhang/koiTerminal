@@ -48,6 +48,7 @@ remove_default_kernels() {
   # --allow-remove-essential is required because x86 cloud images mark
   # these as essential packages.
   apt purge -y --allow-remove-essential linux-image-* grub-* shim-*
+  # rm /etc/kernel/postrm.d/zz-update-grub || true # fix: updating grub post-purge breaks in chroot, but we don't need grub
 }
 
 # Install required packages and optimize the process
