@@ -72,7 +72,7 @@ class FileExposer : DocumentsProvider() {
                 val row = newRow()
                 with(row) {
                     add(DocumentsContract.Root.COLUMN_ROOT_ID, ROOT_FILES_ID)
-                    add(DocumentsContract.Root.COLUMN_ICON, R.drawable.ic_launcher_foreground)
+                    add(DocumentsContract.Root.COLUMN_ICON, R.drawable.ic_koiterminal)
                     add(DocumentsContract.Root.COLUMN_TITLE, context?.getString(R.string.app_name) ?: "koiTerminal")
                     add(DocumentsContract.Root.COLUMN_FLAGS, DocumentsContract.Root.FLAG_SUPPORTS_CREATE)
                     add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, ".")
