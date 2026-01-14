@@ -42,5 +42,11 @@ How-Tos:
 
 # Misc
 ### License
-Icon from [public domain](https://freesvg.org/vector-clip-art-of-seamless-pattern-of-carp)
+All new files and files from upstream GrapheneOS: released under Apache 2.0. See [LICENSE](LICENSE). See upstream license [NOTICE](NOTICE).
+
+Folders from Termux: released under the same license as `terminal-view` and `terminal-emulator` directories from Termux (Apache 2.0). See [their LICENSE.md](https://github.com/termux/termux-app/blob/master/LICENSE.md). These include:
+- Files under `android/TerminalApp/java/com/termux`
+- Files with comments at the top that links to the LICENSE.md from Termux
+
+Carp in the icon from [public domain](https://freesvg.org/vector-clip-art-of-seamless-pattern-of-carp).
 
