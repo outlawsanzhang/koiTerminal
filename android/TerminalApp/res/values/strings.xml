@@ -693,4 +693,7 @@
     <string name="share_folder_intent_success_toast">Shared folder <xliff:g id="path" example="/storage/emulated/0/Download">%1$s</xliff:g> with Terminal</string>
     <!-- Error message shown when failing to take persistable URI permission for shared folder [CHAR LIMIT=none] -->
     <string name="failed_to_share_folder_permission">Failed to obtain permission to access the selected folder.</string>
+
+    <!-- From Termux... -->
+    <string name="termux_text_selection_more">More…</string>
 </resources>
