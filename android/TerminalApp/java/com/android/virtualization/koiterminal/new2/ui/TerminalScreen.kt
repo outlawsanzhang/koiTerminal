@@ -91,6 +91,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -129,6 +130,7 @@ fun TerminalTabBar(
     onTabSelected: (String) -> Unit,
     onTabClosed: (String) -> Unit,
     onAddTab: () -> Unit,
+    onAddConsoleTab: () -> Unit,
     tabBarBg: Color,
     tabBarState: TabBarState,
     onDragStart: (String) -> Unit,
@@ -637,22 +639,34 @@ fun TerminalTabBar(
                         RoundedCornerShape(8.dp)
                     }
 
+                val addButtonModifier = Modifier.offset(
+                        y = if (isDesktopWindowingMode) -DESKTOP_TAB_EXTRA_HEIGHT else 0.dp
+                    )
+                    .size(
+                        if (isDesktopWindowingMode) DESKTOP_TOOLBAR_BTN_SIZE
+                        else MOBILE_TOOLBAR_BTN_SIZE
+                    )
+                    .background(tabBarBg, addButtonShape)
+                    .clip(addButtonShape)
+                    .systemGestureExclusion()
+
                 IconButton(
                     onClick = onAddTab,
-                    modifier =
-                        Modifier.offset(
-                                y = if (isDesktopWindowingMode) -DESKTOP_TAB_EXTRA_HEIGHT else 0.dp
-                            )
-                            .size(
-                                if (isDesktopWindowingMode) DESKTOP_TOOLBAR_BTN_SIZE
-                                else MOBILE_TOOLBAR_BTN_SIZE
-                            )
-                            .background(tabBarBg, addButtonShape)
-                            .clip(addButtonShape)
-                            .systemGestureExclusion(),
+                    modifier = addButtonModifier,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
+                        contentDescription = stringResource(R.string.terminal_hint_btn_add_tab),
+                        modifier = Modifier.size(TOOLBAR_BTN_ICON_SIZE),
+                    )
+                }
+
+                IconButton(
+                    onClick = onAddConsoleTab,
+                    modifier = addButtonModifier,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add_console_connection),
                         contentDescription = stringResource(R.string.terminal_hint_btn_add_tab),
                         modifier = Modifier.size(TOOLBAR_BTN_ICON_SIZE),
                     )

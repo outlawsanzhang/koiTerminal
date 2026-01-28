@@ -411,7 +411,7 @@ fun RunningScreen(state: MainUiState.Running, viewModel: MainViewModel, isFreefo
                                 .padding(end = safeControlsPadding),
                         contentAlignment = Alignment.BottomStart,
                     ) {
-                        if (!useVirtioConsole) {
+                        if (true) {
                             TerminalTabBar(
                                 tabs = tabs,
                                 selectedTabId =
@@ -420,6 +420,7 @@ fun RunningScreen(state: MainUiState.Running, viewModel: MainViewModel, isFreefo
                                 onTabSelected = { tabId -> viewModel.selectTab(tabId) },
                                 onTabClosed = { tabId -> viewModel.closeTab(tabId) },
                                 onAddTab = { viewModel.addTab() },
+                                onAddConsoleTab = { viewModel.addConsoleTab() },
                                 tabBarBg = adjustedToolbarBg,
                                 tabBarState = tabBarState,
                                 onDragStart = { tabId -> viewModel.startDragging(tabId) },
