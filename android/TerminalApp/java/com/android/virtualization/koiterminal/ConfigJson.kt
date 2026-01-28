@@ -356,6 +356,7 @@ internal data class ConfigJson(
                     "\\\$PAYLOAD_DIR" to InstalledImage.getDefault(context).installDir.toString(),
                     "\\\$PACKAGE_NAME" to context.getPackageName(),
                     "\\\$APP_DATA_DIR" to context.getDataDir().toString(),
+                    "[\"']console_in[\"']" to "\"use_virtio_console\"", // old koiTerminal name for use_virtio_console
                 )
 
             return BufferedReader(r).useLines { lines ->
