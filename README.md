@@ -48,5 +48,7 @@ Folders from Termux: released under the same license as `terminal-view` and `ter
 - Files under `android/TerminalApp/java/com/termux`
 - Files with comments at the top that links to the LICENSE.md from Termux
 
-Carp in the icon from [public domain](https://freesvg.org/vector-clip-art-of-seamless-pattern-of-carp).
+Vector graphics:
+- Carp in the icon from [public domain](https://freesvg.org/vector-clip-art-of-seamless-pattern-of-carp).
+- Serial connection [CC0](https://openclipart.org/detail/244265/power-cable-icon-redrawn)
 
