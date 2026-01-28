@@ -54,36 +54,12 @@ class BetterBugLauncher {
     }
 
     @WorkerThread
-    private fun tryZipLogs(context: Context): Uri? {
-        // Directly sharing file Uri is no longer supported.
-        // Need to convert it with content Uri via FileProvider.
-        val dir = context.getFileStreamPath(LOG_ZIP_DIR).toPath()
-        try {
-            Files.createDirectories(dir)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to create shareable directory. Skip attaching VM logs", e)
-            return null
-        }
-
-        val logZipFilePath = dir.resolve(LocalDateTime.now().toString() + ".vm_logs.zip")
-        try {
-            Logger.zipLogs(context, logZipFilePath)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to zip logs. Skip attaching VM logs", e)
-            return null
-        }
-
-        return FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, logZipFilePath.toFile())
-    }
-
-    @WorkerThread
     private fun collectBugReport(context: Context, error: Exception?): BugReport {
         val image = getDefault(context)
         val rawBuildId = image.buildInfo?.rawString ?: "<no build id>"
         val cidataBuildId = image.cidataBuildId ?: "<no build id>"
-        val logZipContentUri = tryZipLogs(context)
 
-        return BugReport(error, rawBuildId, cidataBuildId, logZipContentUri)
+        return BugReport(error, rawBuildId, cidataBuildId, null)
     }
 
     private fun launchBetterBugActivityInternal(context: Context, bugReport: BugReport) {

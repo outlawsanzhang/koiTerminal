@@ -29,7 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.android.virtualization.koiterminal.Logger
+import com.android.virtualization.koiterminal.NoLogger
 import com.android.virtualization.koiterminal.R
 import com.android.virtualization.koiterminal.SftpClient
 import com.android.virtualization.koiterminal.new2.core.CopyAndRunParams
@@ -38,6 +38,7 @@ import com.android.virtualization.koiterminal.new2.core.Installer
 import com.android.virtualization.koiterminal.new2.core.PendingCommand
 import com.android.virtualization.koiterminal.new2.core.SourceUriVerifier
 import com.android.virtualization.koiterminal.new2.core.TerminalAddress
+import com.android.virtualization.koiterminal.new2.core.TerminalSessionType
 import com.android.virtualization.koiterminal.new2.core.TerminalSessionRepository
 import com.android.virtualization.koiterminal.new2.core.ThemeRepository
 import com.android.virtualization.koiterminal.new2.core.VmController
@@ -75,7 +76,7 @@ sealed interface MainUiState {
 
     data object Booting : MainUiState
 
-    data class Running(val terminalAddress: TerminalAddress) : MainUiState
+    data class Running(val terminalAddress: TerminalAddress?) : MainUiState
 
     data object Stopping : MainUiState
 
@@ -474,9 +475,17 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
     }
 
     fun addTab() {
-        val newId = TerminalSessionRepository.addSession(windowId)
+        val newId = TerminalSessionRepository.addSession(windowId)!!
         updateTabs(_tabBarState.value.tabs + TerminalTabInfo(newId))
         _selectedTabId.value = newId
+    }
+
+    fun addConsoleTab(): Boolean {
+        val newId = TerminalSessionRepository.addSession(windowId, TerminalSessionType.CONSOLE)
+        if (newId == null) return false
+        updateTabs(_tabBarState.value.tabs + TerminalTabInfo(newId))
+        _selectedTabId.value = newId
+        return true
     }
 
     fun createNewWindow() {
@@ -804,7 +813,7 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
                 "MainViewModel",
                 "Warm start: VM is already running. Creating a new tab for approved command.",
             )
-            val newId = TerminalSessionRepository.addSession(windowId)
+            val newId = TerminalSessionRepository.addSession(windowId)!!
             TerminalSessionRepository.setPendingCommand(newId, pending)
             updateTabs(_tabBarState.value.tabs + TerminalTabInfo(newId))
             _selectedTabId.value = newId
@@ -813,7 +822,7 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
             Log.d("MainViewModel", "Cold start: Reusing initial tab for approved command.")
             val currentTabs = _tabBarState.value.tabs
             val targetTabId =
-                currentTabs.firstOrNull()?.id ?: TerminalSessionRepository.addSession(windowId)
+                currentTabs.firstOrNull()?.id ?: TerminalSessionRepository.addSession(windowId)!!
             TerminalSessionRepository.setPendingCommand(targetTabId, pending)
             _selectedTabId.value = targetTabId
             _approvedCommand.value = null
@@ -982,7 +991,7 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
 
         if (initialSessions.isEmpty()) {
             Log.d("MainViewModel", "init: No session for window $windowId, creating one.")
-            val newId = TerminalSessionRepository.addSession(windowId)
+            val newId = TerminalSessionRepository.addSession(windowId)!!
             updateTabs(listOf(TerminalTabInfo(newId)))
             _selectedTabId.value = newId
         } else {
@@ -1017,7 +1026,7 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
 
         val context = getApplication<Application>()
         viewModelScope.launch {
-            Logger.oomEvents.collect { emitErrorEvent(MainUiState.ErrorHandler.OomError) }
+            NoLogger.oomEvents.collect { emitErrorEvent(MainUiState.ErrorHandler.OomError) }
         }
 
         viewModelScope.launch {

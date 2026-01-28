@@ -47,10 +47,12 @@ import com.android.virtualization.koiterminal.Constants.adjustTimeout
 import com.android.virtualization.koiterminal.GraphicsManager
 import com.android.virtualization.koiterminal.InstalledImage
 import com.android.virtualization.koiterminal.InstalledImage.Companion.roundUp
-import com.android.virtualization.koiterminal.Logger
+import com.android.virtualization.koiterminal.NoLogger
+import com.android.virtualization.koiterminal.ConsoleIOManager
 import com.android.virtualization.koiterminal.R
 import com.android.virtualization.koiterminal.SftpClient
 import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
+import com.android.virtualization.koiterminal.new2.ui.main.TerminalViewModel
 import com.android.virtualization.koiterminal.new2.util.LoggingMutableStateFlow
 import java.io.IOException
 import java.util.Collections
@@ -76,6 +78,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -97,6 +100,8 @@ object VmController {
     private const val TAG = Constants.TAG
 
     private lateinit var context: Context
+    internal var consoleIO: ConsoleIOManager? = null
+        private set
     private val vmExecutor = Executors.newSingleThreadExecutor()
     private val vmDispatcher = vmExecutor.asCoroutineDispatcher()
     // Internal visibility allows VmCallback listener to queue callback events onto this dispatcher.
@@ -106,6 +111,19 @@ object VmController {
     // and image storage file lock deadlocks across multi-window executions.
     private val _vmState = LoggingMutableStateFlow<VmState>(MutableStateFlow(VmState.Ready), TAG)
     val vmState: StateFlow<VmState> = _vmState.asStateFlow()
+    val ttydReadyState: StateFlow<Boolean> =
+        _vmState
+            .map { vmState ->
+                when (val it = vmState) {
+                    is VmState.Running -> { it.terminalAddress != null }
+                    else -> { false }
+                }
+            }
+            .stateIn(
+                scope = repositoryScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = false,
+            )
 
     private val _sharedFolders = MutableStateFlow<List<String>>(emptyList())
     val sharedFolders: StateFlow<List<String>> = _sharedFolders.asStateFlow()
@@ -505,7 +523,7 @@ object VmController {
                 }
 
                 virtualMachine = vm
-                Logger.setup(context, vm, Executors.newFixedThreadPool(2))
+                consoleIO = NoLogger.setup(context, vm, Executors.newFixedThreadPool(2))
 
                 val callback = VmCallback(context, vmName)
 
@@ -541,11 +559,16 @@ object VmController {
                             )
                         )
                     }
+                } else {
+                    Log.d(TAG, "VM considered running once console IO is ready")
+                    updateVmStateToRunning(
+                        VmState.Running(null)
+                    )
                 }
 
                 val timeoutSec = adjustTimeout(json.getBootTimeoutSecs().toLong())
 
-                if (_vmState.value !is VmState.Running) {
+                if (!ttydReadyState.value) {
                     if (context.resources.getBoolean(R.bool.soong_generated_cidata)) {
                         discoveryTimeoutJob = repositoryScope.launch {
                             delay(TimeUnit.SECONDS.toMillis(timeoutSec.toLong()))
@@ -715,6 +738,8 @@ object VmController {
         unregisterUsbHotplugReceiver()
         attachedUsbDevices.clear()
         virtualMachine = null
+        TerminalViewModel.closeConsoleView()
+        consoleIO = null
         _vmState.value = targetState
     }
 
@@ -1156,8 +1181,8 @@ private class VmCallback(private val context: Context, private val vmName: Strin
             Log.i(TAG, "VM stopped. reason: $reason")
             val oomDetected =
                 withContext(Dispatchers.IO) {
-                    Logger.waitForLoggingToFinish()
-                    Logger.isOomDetected(context, vmName)
+                    NoLogger.waitForPipingToFinish()
+                    NoLogger.isOomDetected(context, vmName)
                 }
 
             if (vm != VmController.virtualMachine) {

@@ -2167,6 +2167,14 @@ public final class TerminalEmulator {
         return TextStyle.encode(mForeColor, mBackColor, mEffect);
     }
 
+    public int getBackColor() {
+        if (mBackColor >= 0 && mBackColor < TextStyle.NUM_INDEXED_COLORS) {
+            return mColors.mCurrentColors[mBackColor];
+        } else {
+            return mBackColor;
+        }
+    }
+
     /** "CSI P_m h" for set or "CSI P_m l" for reset ANSI mode. */
     private void doSetMode(boolean newValue) {
         int modeBit = getArg0(0);

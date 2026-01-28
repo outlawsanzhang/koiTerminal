@@ -17,6 +17,7 @@ package com.android.virtualization.koiterminal.new2.ui.main
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Typeface
 import android.hardware.display.DisplayManager
 import android.util.Log
 import android.view.Display.DEFAULT_DISPLAY
@@ -28,9 +29,13 @@ import com.android.virtualization.koiterminal.new2.core.ConsoleView
 import com.android.virtualization.koiterminal.new2.core.PendingCommand
 import com.android.virtualization.koiterminal.new2.core.TerminalAddress
 import com.android.virtualization.koiterminal.new2.core.TerminalSessionRepository
+import com.android.virtualization.koiterminal.new2.core.TerminalSessionType
+import com.android.virtualization.koiterminal.new2.core.TtyView
 import com.android.virtualization.koiterminal.new2.core.TtydView
+import com.android.virtualization.koiterminal.new2.core.TtyCView
 import com.android.virtualization.koiterminal.new2.core.VmController
 import com.android.virtualization.koiterminal.new2.util.LoggingMutableStateFlow
+import com.termux.terminal.TerminalSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,34 +81,79 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         application.createDisplayContext(disp).createWindowContext(TYPE_APPLICATION, null)
     }
     private var ttydView: TtydView? = null
-    private var consoleView: ConsoleView? = null
+    private var consoleView: TtyCView? = null // a copy of the global one
+    private var isConsole: Boolean? = null
 
-    fun getOrCreateConsoleView(): ConsoleView {
-        if (consoleView == null) {
-            Log.d("TerminalViewModel", "Creating new ConsoleView")
-            _uiState.value = TerminalUiState.Connecting
-            consoleView =
-                ConsoleView(context).apply {
-                    onTerminalReady = { _uiState.value = TerminalUiState.Ready }
-                    onTerminalDisconnected = { _uiState.value = TerminalUiState.Disconnected }
-                    val vm = VmController.virtualMachine
-                    if (vm != null) {
-                        try {
-                            startPiping(vm.consoleOutput, vm.consoleInput, vm.name)
-                        } catch (e: Exception) {
-                            Log.e("TerminalViewModel", "Failed to start console piping", e)
-                            _uiState.value = TerminalUiState.Disconnected
-                        }
-                    } else {
-                        _uiState.value = TerminalUiState.Disconnected
-                    }
-                }
+    fun getOrCreateView(sessionId: String, terminalAddress: TerminalAddress?): TtyView? {
+        this.sessionId = sessionId
+        if (isConsole == null) {
+            isConsole = TerminalSessionRepository.consoleSession?.id == sessionId
         }
+        return if (isConsole!!) {
+            getOrCreateTtyCView(sessionId)
+        } else {
+            if (terminalAddress == null) return null
+            getOrCreateTtydView(sessionId, terminalAddress)
+        }
+    }
+
+    fun getOrCreateTtyCView(sessionId: String): TtyCView? { // not in companion object because it needs to modify _uiState
+        var glob: TtyCView? = null
+        synchronized(globalConsoleViewMutex) {
+            if (globalConsoleView == null && consoleView == null) { // fresh state
+                Log.d("TerminalViewModel", "Creating new TtyCView")
+                globalConsoleView = 
+                    TtyCView(context).apply {
+                        setTerminalViewClient(asViewClient())
+                        onTerminalReady = { _uiState.value = TerminalUiState.Ready }
+                        onTerminalDisconnected = { _uiState.value = TerminalUiState.Disconnected }
+                        onSessionDiscard = { VmController.requestSessionDiscard(sessionId) }
+                        onTitleChanged = { title -> _title.value = title }
+
+                        val session = VmController.consoleIO!!.getOrCreateTerminalSession(asSessionClient())
+                        attachSession(session) // this calls onTerminalReady... maybe just call here?
+                    }
+            }
+            glob = globalConsoleView
+        }
+
+        if (consoleView == null) { // global consoleView is ready, but this view model is new
+            consoleView = glob
+
+            viewModelScope.launch {
+                sharedThemeViewModel.currentTheme
+                    .collect { theme ->
+                        if (theme != null) {
+                            consoleView?.setTheme(theme)
+                        }
+                    }
+            }
+
+            viewModelScope.launch {
+                sharedSettingsViewModel.fontFamily
+                    .collect { fontFamily ->
+                        consoleView?.let { consoleView ->
+                            if (fontFamily == SettingsViewModel.DEFAULT_FONT_FAMILY) {
+                                consoleView.setTypeface(Typeface.MONOSPACE) // from TermuxView
+                            } else {
+                                sharedSettingsViewModel.getFontFile(fontFamily)?.let { localFont ->
+                                    Typeface.createFromFile(localFont)?.let { typeface ->
+                                        consoleView.setTypeface(typeface) // from TermuxView
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+        } else if (glob == null) {
+            // consoleView is present, but globalConsoleView is discarded
+            consoleView = null
+        }
+
         return consoleView!!
     }
 
     fun getOrCreateTtydView(sessionId: String, terminalAddress: TerminalAddress): TtydView {
-        this.sessionId = sessionId
         if (ttydView == null) {
             Log.d("TerminalViewModel", "Creating new TtydView")
             _uiState.value = TerminalUiState.Connecting
@@ -186,19 +236,33 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun terminalClose() {
-        ttydView?.terminalClose()
-        ttydView = null
-        consoleView?.stopPiping()
-        consoleView = null
+        when (val it = isConsole) {
+            null -> return
+            true -> {
+                consoleView = null
+                closeConsoleView()
+            }
+            false -> {
+                ttydView?.terminalClose()
+                ttydView = null
+            }
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
         Log.d("TerminalViewModel", "Clearing views")
-        ttydView?.terminalClose()
-        ttydView = null
-        consoleView?.stopPiping()
-        consoleView = null
+        when (val it = isConsole) {
+            null -> return
+            true -> {
+                consoleView = null
+                closeConsoleView()
+            }
+            false -> {
+                ttydView?.terminalClose()
+                ttydView = null
+            }
+        }
     }
 
     private val sharedThemeViewModel: ThemeViewModel
@@ -210,6 +274,16 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     companion object {
         private var _sharedThemeViewModel: ThemeViewModel? = null
         private var _sharedSettingsViewModel: SettingsViewModel? = null
+        private var globalConsoleView: TtyCView? = null // this should be global
+        private var globalConsoleViewMutex = object {}
+
+        fun closeConsoleView() {
+            globalConsoleView = null
+        }
+
+        fun sendKeyboardStateToConsoleView(hasPhysicalKeyboard: Boolean) {
+            globalConsoleView?.hasPhysicalKeyboard = hasPhysicalKeyboard
+        }
 
         fun getSharedThemeViewModel(application: Application): ThemeViewModel {
             if (_sharedThemeViewModel == null) {

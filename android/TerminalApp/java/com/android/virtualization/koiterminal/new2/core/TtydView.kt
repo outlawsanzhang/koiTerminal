@@ -27,6 +27,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.webkit.ClientCertRequest
@@ -48,17 +49,46 @@ import java.net.URL
 import java.security.cert.X509Certificate
 import kotlin.math.roundToInt
 
+// This is so that TtydView, ConsoleView, and TtyCView all share the same API that will be used by TerminalScreen.kt
+sealed interface TtyView {
+    var onTerminalReady: (() -> Unit)?
+    var onTerminalDisconnected: (() -> Unit)?
+    var onSessionDiscard: (() -> Unit)?
+    var onTitleChanged: ((String) -> Unit)?
+    var onKeyProcessed: (() -> Unit)?
+    var onShortcutDetected: ((KeyEvent) -> Unit)?
+    fun showSoftInput()
+    fun hideSoftInput()
+
+    fun asView(): View =
+        when (this) {
+            is TtydView -> { this as View }
+            is TtyCView -> { this as View }
+            is ConsoleView -> { this as View }
+        }
+
+    fun disableCtrlKey()
+    fun enableCtrlKey()
+    fun mapCtrlKey()
+    fun disableShiftKey() {}
+    fun enableShiftKey() {}
+    fun disableAltKey() {}
+    fun enableAltKey() {}
+    fun onResume()
+    fun onPause()
+}
+
 class TtydView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
-    TerminalView(context, attrs) {
+    TerminalView(context, attrs), TtyView {
 
     private val autofocusFix: String = readAssetAsString(context, "js/autofocus_fix.js")
 
-    var onShortcutDetected: ((KeyEvent) -> Unit)? = null
-    var onTerminalReady: (() -> Unit)? = null
-    var onTerminalDisconnected: (() -> Unit)? = null
-    var onSessionDiscard: (() -> Unit)? = null
+    override var onShortcutDetected: ((KeyEvent) -> Unit)? = null
+    override var onTerminalReady: (() -> Unit)? = null
+    override var onTerminalDisconnected: (() -> Unit)? = null
+    override var onSessionDiscard: (() -> Unit)? = null
     var showError: (() -> Unit)? = null
-    var onTitleChanged: ((String) -> Unit)? = null
+    override var onTitleChanged: ((String) -> Unit)? = null
     var onCommandInjected: ((Boolean) -> Unit)? = null
     override var onKeyProcessed: (() -> Unit)? = null
     var onFontSizeChanged: ((Int) -> Unit)? = null

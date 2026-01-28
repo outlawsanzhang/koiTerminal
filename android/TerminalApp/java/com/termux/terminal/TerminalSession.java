@@ -6,6 +6,7 @@ import android.os.Message;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileDescriptor;
@@ -13,6 +14,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -23,8 +25,6 @@ import java.util.UUID;
  * The subprocess will be executed by the constructor, and when the size is made known by a call to
  * {@link #updateSize(int, int, int, int)} terminal emulation will begin and threads will be spawned to handle the subprocess I/O.
  * All terminal emulation and callback methods will be performed on the main thread.
- * <p>
- * The child process may be exited forcefully by using the {@link #finishIfRunning()} method.
  * <p>
  * NOTE: The terminal session may outlive the EmulatorView, so be careful with callbacks!
  */
@@ -49,43 +49,50 @@ public final class TerminalSession extends TerminalOutput {
     final ByteQueue mTerminalToProcessIOQueue = new ByteQueue(4096);
     /** Buffer to write translate code points into utf8 before writing to mTerminalToProcessIOQueue */
     private final byte[] mUtf8InputBuffer = new byte[5];
+    /** Threads that move IO to/from the console */
+    private Thread mInWriterThread;
+    private Thread mOutReaderThread;
 
     /** Callback which gets notified when a session finishes or changes title. */
     TerminalSessionClient mClient;
 
-    /** The pid of the shell process. 0 if not started and -1 if finished running. */
-    int mShellPid;
-
-    /** The exit status of the shell process. Only valid if ${@link #mShellPid} is -1. */
-    int mShellExitStatus;
-
     /**
-     * The file descriptor referencing the master half of a pseudo-terminal pair, resulting from calling
-     * {@link JNI#createSubprocess(String, String, String[], String[], int[], int, int, int, int)}.
+     * The file descriptor referencing the terminal pair, originally mTerminalFileDescriptor
      */
-    private int mTerminalFileDescriptor;
+    private InputStream mConsoleOutReadingStream;
+    private OutputStream mConsoleInWritingStream;
 
     /** Set by the application for user identification of session, not by terminal. */
     public String mSessionName;
 
     final Handler mMainThreadHandler = new MainThreadHandler();
 
-    private final String mShellPath;
-    private final String mCwd;
-    private final String[] mArgs;
-    private final String[] mEnv;
     private final Integer mTranscriptRows;
 
 
     private static final String LOG_TAG = "TerminalSession";
 
-    public TerminalSession(String shellPath, String cwd, String[] args, String[] env, Integer transcriptRows, TerminalSessionClient client) {
-        this.mShellPath = shellPath;
-        this.mCwd = cwd;
-        this.mArgs = args;
-        this.mEnv = env;
+    public TerminalSession(InputStream outReadingStream, OutputStream inWritingStream, int transcriptRows, TerminalSessionClient client) {
+        this.mConsoleOutReadingStream = outReadingStream;
+        this.mConsoleInWritingStream = inWritingStream;
         this.mTranscriptRows = transcriptRows;
         this.mClient = client;
+        Log.i(LOG_TAG, "TerminalSession: outReadingStream=" + outReadingStream + " inWritingStream=" + inWritingStream);
+    }
+
+    public void disconnectTerminal(boolean join) {
+        mInWriterThread.interrupt();
+        mOutReaderThread.interrupt();
+        if (join) {
+            try {
+                mInWriterThread.join();
+            } catch (InterruptedException e) {
+            }
+            try {
+                mOutReaderThread.join();
+            } catch (InterruptedException e) {
+            }
+        }
     }
 
     /**
@@ -122,60 +129,69 @@ public final class TerminalSession extends TerminalOutput {
     public void initializeEmulator(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
         mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels, mTranscriptRows, mClient);
 
-        int[] processId = new int[1];
-        mTerminalFileDescriptor = JNI.createSubprocess(mShellPath, mCwd, mArgs, mEnv, processId, rows, columns, cellWidthPixels, cellHeightPixels);
-        mShellPid = processId[0];
-        mClient.setTerminalShellPid(this, mShellPid);
-
-        final FileDescriptor terminalFileDescriptorWrapped = wrapFileDescriptor(mTerminalFileDescriptor, mClient);
-
-        new Thread("TermSessionInputReader[pid=" + mShellPid + "]") {
+        mOutReaderThread = new Thread("TermSessionInputReader") {
             @Override
             public void run() {
-                try (InputStream termIn = new FileInputStream(terminalFileDescriptorWrapped)) {
+                int bytesRead = 0;
+                // int sOutFd = mConsoleOutReadingStream.getFd();
+                // Log.i(LOG_TAG, "IO-check TerminalSession readFD = " + sOutFd + ": starting terminal output reader");
+                try {
                     final byte[] buffer = new byte[4096];
                     while (true) {
-                        int read = termIn.read(buffer);
+                        if (Thread.interrupted()) return;
+                        if (mConsoleOutReadingStream.available() == 0) {
+                            Thread.sleep(1);
+                            continue;
+                        }
+                        int read = mConsoleOutReadingStream.read(buffer);
                         if (read == -1) return;
+                        // Log.i(LOG_TAG, "IO-check TerminalSession readFD = " + sOutFd + ": writing " + read + " bytes of terminal output to display (" + bytesRead + " -> " + (bytesRead + read) + ")");
+                        bytesRead += read;
                         if (!mProcessToTerminalIOQueue.write(buffer, 0, read)) return;
                         mMainThreadHandler.sendEmptyMessage(MSG_NEW_INPUT);
                     }
+                } catch (InterruptedException e) {
+                    // Ignore, just shutting down.
+                    Log.i(LOG_TAG, "TerminalSession: interrupted while reading terminal output", e);
                 } catch (Exception e) {
                     // Ignore, just shutting down.
+                    Log.e(LOG_TAG, "TerminalSession: error reading terminal output", e);
                 }
             }
-        }.start();
+        };
+        mOutReaderThread.start();
 
-        new Thread("TermSessionOutputWriter[pid=" + mShellPid + "]") {
+        mInWriterThread = new Thread("TermSessionOutputWriter") {
             @Override
             public void run() {
+                // Log.i(LOG_TAG, "IO-check TerminalSession: starting terminal input writer, mConsoleInWritingStream = fd" + mConsoleInWritingStream.getFd());
                 final byte[] buffer = new byte[4096];
-                try (FileOutputStream termOut = new FileOutputStream(terminalFileDescriptorWrapped)) {
+                try {
                     while (true) {
+                        if (Thread.interrupted()) return;
                         int bytesToWrite = mTerminalToProcessIOQueue.read(buffer, true);
                         if (bytesToWrite == -1) return;
-                        termOut.write(buffer, 0, bytesToWrite);
+                        // Log.i(LOG_TAG, "TerminalSession: writing " + bytesToWrite + " bytes of user input to terminal, " + HexFormat.ofDelimiter(" ").formatHex(buffer, 0, bytesToWrite));
+                        if (mConsoleInWritingStream != null) {
+                            mConsoleInWritingStream.write(buffer, 0, bytesToWrite);
+                        }
                     }
                 } catch (IOException e) {
                     // Ignore.
+                    Log.e(LOG_TAG, "TerminalSession: error writing input to the terminal", e);
                 }
             }
-        }.start();
+        };
+        mInWriterThread.start();
 
-        new Thread("TermSessionWaiter[pid=" + mShellPid + "]") {
-            @Override
-            public void run() {
-                int processExitCode = JNI.waitFor(mShellPid);
-                mMainThreadHandler.sendMessage(mMainThreadHandler.obtainMessage(MSG_PROCESS_EXITED, processExitCode));
-            }
-        }.start();
-
+        // Press Ctrl + L on start. FIXME: hardcoded
+        writeCodePoint(false, 'L' - 'A' + 1);
     }
 
     /** Write data to the shell process. */
     @Override
     public void write(byte[] data, int offset, int count) {
-        if (mShellPid > 0) mTerminalToProcessIOQueue.write(data, offset, count);
+        mTerminalToProcessIOQueue.write(data, offset, count);
     }
 
     /** Write the Unicode code point to the terminal encoded in UTF-8. */
@@ -230,24 +246,8 @@ public final class TerminalSession extends TerminalOutput {
         notifyScreenUpdate();
     }
 
-    /** Finish this terminal session by sending SIGKILL to the shell. */
-    public void finishIfRunning() {
-        if (isRunning()) {
-            try {
-                Os.kill(mShellPid, OsConstants.SIGKILL);
-            } catch (ErrnoException e) {
-                Logger.logWarn(mClient, LOG_TAG, "Failed sending SIGKILL: " + e.getMessage());
-            }
-        }
-    }
-
     /** Cleanup resources when the process exits. */
     void cleanupResources(int exitStatus) {
-        synchronized (this) {
-            mShellPid = -1;
-            mShellExitStatus = exitStatus;
-        }
-
         // Stop the reader and writer threads, and close the I/O streams
         mTerminalToProcessIOQueue.close();
         mProcessToTerminalIOQueue.close();
@@ -259,12 +259,7 @@ public final class TerminalSession extends TerminalOutput {
     }
 
     public synchronized boolean isRunning() {
-        return mShellPid != -1;
-    }
-
-    /** Only valid if not {@link #isRunning()}. */
-    public synchronized int getExitStatus() {
-        return mShellExitStatus;
+        return true;
     }
 
     @Override
@@ -285,50 +280,6 @@ public final class TerminalSession extends TerminalOutput {
     @Override
     public void onColorsChanged() {
         mClient.onColorsChanged(this);
-    }
-
-    public int getPid() {
-        return mShellPid;
-    }
-
-    /** Returns the shell's working directory or null if it was unavailable. */
-    public String getCwd() {
-        if (mShellPid < 1) {
-            return null;
-        }
-        try {
-            final String cwdSymlink = String.format("/proc/%s/cwd/", mShellPid);
-            String outputPath = new File(cwdSymlink).getCanonicalPath();
-            String outputPathWithTrailingSlash = outputPath;
-            if (!outputPath.endsWith("/")) {
-                outputPathWithTrailingSlash += '/';
-            }
-            if (!cwdSymlink.equals(outputPathWithTrailingSlash)) {
-                return outputPath;
-            }
-        } catch (IOException | SecurityException e) {
-            Logger.logStackTraceWithMessage(mClient, LOG_TAG, "Error getting current directory", e);
-        }
-        return null;
-    }
-
-    private static FileDescriptor wrapFileDescriptor(int fileDescriptor, TerminalSessionClient client) {
-        FileDescriptor result = new FileDescriptor();
-        try {
-            Field descriptorField;
-            try {
-                descriptorField = FileDescriptor.class.getDeclaredField("descriptor");
-            } catch (NoSuchFieldException e) {
-                // For desktop java:
-                descriptorField = FileDescriptor.class.getDeclaredField("fd");
-            }
-            descriptorField.setAccessible(true);
-            descriptorField.set(result, fileDescriptor);
-        } catch (NoSuchFieldException | IllegalAccessException | IllegalArgumentException e) {
-            Logger.logStackTraceWithMessage(client, LOG_TAG, "Error accessing FileDescriptor#descriptor private field", e);
-            System.exit(1);
-        }
-        return result;
     }
 
     @SuppressLint("HandlerLeak")

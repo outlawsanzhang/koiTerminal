@@ -92,6 +92,7 @@ internal data class ConfigJson(
 
     /** Converts this parsed JSON into VirtualMachineConfig Builder */
     fun toConfigBuilder(context: Context): VirtualMachineConfig.Builder {
+        Log.i("ConfigJson.toConfigBuilder", "this = ${this.toString()}")
         return VirtualMachineConfig.Builder(context)
             .setProtectedVm(isProtected)
             .setMemoryBytesFromMiB(memory_mib)
