@@ -47,11 +47,13 @@ data class PendingCommand(
 
 /**
  * Single source of truth for terminal sessions. Manages the list of active sessions and the
- * currently selected session.
+ * currently selected session, however, is managed now by MainViewModel.
  */
 object TerminalSessionRepository {
     private val _sessions = MutableStateFlow<List<TerminalSession>>(emptyList())
     val sessions: StateFlow<List<TerminalSession>> = _sessions.asStateFlow()
+    var consoleSession: TerminalSession? = null
+        private set
 
     private val _windowTabCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val _pendingCommands = MutableStateFlow<Map<String, PendingCommand>>(emptyMap())
@@ -84,13 +86,20 @@ object TerminalSessionRepository {
         return _windowTabCounts.value.values.sum()
     }
 
-    /** Adds a new terminal session for a window and returns its ID. */
-    fun addSession(windowId: String): String {
-        val newSession = TerminalSession(windowId = windowId)
+    /** Adds a new terminal session. Returns null if skipped. */
+    fun addSession(windowId: String, type: TerminalSessionType = TerminalSessionType.TTYD): String? {
+        if (type == TerminalSessionType.CONSOLE && _sessions.value.any { it.type == TerminalSessionType.CONSOLE }) {
+            // only one CONSOLE session at a time
+            return null
+        }
+        val newSession = TerminalSession(windowId = windowId, type = type)
         Log.d("TerminalSessionRepo", "addSession: windowId=$windowId, sessionId=${newSession.id}")
         val currentList = _sessions.value.toMutableList()
         currentList.add(newSession)
         _sessions.value = currentList
+        if (type == TerminalSessionType.CONSOLE) {
+            consoleSession = newSession
+        }
         return newSession.id
     }
 
@@ -101,8 +110,11 @@ object TerminalSessionRepository {
         val index = currentList.indexOfFirst { it.id == id }
         if (index == -1) return
 
-        currentList.removeAt(index)
+        val it = currentList.removeAt(index)
         _sessions.value = currentList
+        if (it.type == TerminalSessionType.CONSOLE) {
+            consoleSession = null
+        }
     }
 
     /** Removes all sessions associated with a window. */
@@ -111,16 +123,20 @@ object TerminalSessionRepository {
         val currentList = _sessions.value.toMutableList()
         currentList.removeAll { it.windowId == windowId }
         _sessions.value = currentList
+        if (consoleSession?.windowId == windowId) {
+            consoleSession = null
+        }
     }
 
-    /** Resets the sessions to a single new session for a specific window. */
+    /** Resets the sessions to a single new CONSOLE session for a specific window. */
     fun reset(windowId: String) {
         Log.d("TerminalSessionRepo", "reset: windowId=$windowId")
-        val newSession = TerminalSession(windowId = windowId)
+        val newSession = TerminalSession(windowId = windowId, type = TerminalSessionType.CONSOLE)
         val currentList = _sessions.value.toMutableList()
         currentList.removeAll { it.windowId == windowId }
         currentList.add(newSession)
         _sessions.value = currentList
+        consoleSession = newSession
     }
 
     private val approvedTokens = mutableSetOf<String>()

@@ -69,8 +69,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import com.android.virtualization.koiterminal.GuestPathSanitizer
-import com.android.virtualization.koiterminal.LinuxVmManager
 import com.android.virtualization.koiterminal.R
 import com.android.virtualization.koiterminal.new2.core.CommandValidator
 import com.android.virtualization.koiterminal.new2.core.InstallState
@@ -80,8 +78,8 @@ import com.android.virtualization.koiterminal.new2.core.ShareDirectoryIntentHelp
 import com.android.virtualization.koiterminal.new2.core.SourceUriVerifier
 import com.android.virtualization.koiterminal.new2.core.TerminalSessionRepository
 import com.android.virtualization.koiterminal.new2.core.VmController
-import com.android.virtualization.terminal.LinuxVmManager
 import com.android.virtualization.terminal.GuestPathSanitizer
+import com.android.virtualization.terminal.LinuxVmManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

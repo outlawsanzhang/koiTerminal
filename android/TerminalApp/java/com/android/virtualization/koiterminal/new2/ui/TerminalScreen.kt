@@ -16,6 +16,7 @@
 package com.android.virtualization.koiterminal.new2.ui
 
 import android.graphics.Color as AndroidGraphicsColor
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -100,10 +101,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.virtualization.koiterminal.R
 import com.android.virtualization.koiterminal.TerminalView
+import com.android.virtualization.koiterminal.new2.core.ConsoleView
 import com.android.virtualization.koiterminal.new2.core.ShortcutHandler
 import com.android.virtualization.koiterminal.new2.core.TerminalAddress
+import com.android.virtualization.koiterminal.new2.core.TerminalSession
+import com.android.virtualization.koiterminal.new2.core.TerminalSessionType
 import com.android.virtualization.koiterminal.new2.core.TerminalTheme
+import com.android.virtualization.koiterminal.new2.core.TtyView
 import com.android.virtualization.koiterminal.new2.core.TtydView
+import com.android.virtualization.koiterminal.new2.core.TtyCView
 import com.android.virtualization.koiterminal.new2.core.VmController
 import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
 import com.android.virtualization.koiterminal.new2.ui.main.SettingsTabInfo
@@ -847,7 +853,7 @@ private fun TerminalTab(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewModel: MainViewModel) {
+fun TerminalScreen(terminalAddress: TerminalAddress?, tabId: String, mainViewModel: MainViewModel) {
     val themeViewModel: ThemeViewModel = viewModel()
     val currentTheme by themeViewModel.currentTheme.collectAsStateWithLifecycle()
 
@@ -859,33 +865,33 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
     val terminalUiState by terminalViewModel.uiState.collectAsStateWithLifecycle()
     val useVirtioConsole by VmController.useVirtioConsole.collectAsStateWithLifecycle()
     val localContext = LocalContext.current
-    val terminalView: TerminalView =
+    val terminalView: TtyView? =
         remember(terminalAddress, tabId, useVirtioConsole, localContext) {
-            val view =
-                if (useVirtioConsole) {
-                    terminalViewModel.getOrCreateConsoleView()
-                } else {
-                    terminalViewModel.getOrCreateTtydView(tabId, terminalAddress)
-                }
-            if (view is TtydView) {
+            val view = terminalViewModel.getOrCreateView(tabId, terminalAddress)
+            if (view !is ConsoleView) {
                 /**
                  * Separation of Concerns: TtydView detects physical shortcut combinations
                  * synchronously but lacks Activity access (due to detached WindowContext
                  * embedding). This root UI screen layer bridges the raw key event to
                  * ShortcutHandler.dispatch using the fully capable LocalContext ComponentActivity.
                  */
-                view.onShortcutDetected = { event ->
+                view?.onShortcutDetected = { event ->
                     (localContext as? ComponentActivity)?.let { activity ->
                         ShortcutHandler.dispatch(activity, event)
                     }
                 }
             }
-
             view
         }
+    val isConsole = terminalView !is TtydView
+    Log.d("TerminalScreen", "Composing TerminalScreen with isConsole=$isConsole tabs=${mainViewModel.tabs.collectAsStateWithLifecycle()} terminalUiState=$terminalUiState terminalView=$terminalView")
+    if (terminalView == null) return
 
     val storedImeVisibility by mainViewModel.isImeVisible.collectAsStateWithLifecycle()
     val hasPhysicalKeyboard by mainViewModel.hasPhysicalKeyboard.collectAsStateWithLifecycle()
+    LaunchedEffect(hasPhysicalKeyboard) {
+        TerminalViewModel.sendKeyboardStateToConsoleView(hasPhysicalKeyboard)
+    }
 
     val pendingCommandToExecute by
         terminalViewModel.pendingCommandToExecute.collectAsStateWithLifecycle()
@@ -919,6 +925,8 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
         if (toggledKeys.isNotEmpty()) {
             toggledKeys = emptySet()
             terminalView.disableCtrlKey()
+            terminalView.disableShiftKey()
+            terminalView.disableAltKey()
         }
     }
 
@@ -926,9 +934,10 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
     LaunchedEffect(tabId, storedImeVisibility, terminalUiState) {
         if (terminalUiState is TerminalUiState.Ready) {
             mainViewModel.clearRebootLoopCounter()
-            terminalView.post {
-                if (!terminalView.hasFocus()) {
-                    terminalView.requestFocus()
+            val view = terminalView.asView()
+            view.post {
+                if (!view.hasFocus()) {
+                    view.requestFocus()
                 }
                 if (storedImeVisibility) {
                     terminalView.showSoftInput()
@@ -956,12 +965,20 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
                         toggledKeys = toggledKeys - key
                         if (key == ExtraKey.CTRL) {
                             terminalView.disableCtrlKey()
+                        } else if (key == ExtraKey.SHIFT) {
+                            terminalView.disableShiftKey()
+                        } else if (key == ExtraKey.ALT) {
+                            terminalView.disableAltKey()
                         }
                     } else {
                         toggledKeys = toggledKeys + key
                         if (key == ExtraKey.CTRL) {
                             terminalView.mapCtrlKey()
                             terminalView.enableCtrlKey()
+                        } else if (key == ExtraKey.SHIFT) {
+                            terminalView.enableShiftKey()
+                        } else if (key == ExtraKey.ALT) {
+                            terminalView.enableAltKey()
                         }
                     }
                 }
@@ -969,7 +986,7 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
                 // Many terminal emulators send esc for alt for historical reason. We should
                 // do the same.
                 if (toggledKeys.contains(ExtraKey.ALT)) {
-                    terminalView.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ESCAPE))
+                    (terminalView as? TerminalView)?.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ESCAPE))
                 }
 
                 val metaState =
@@ -982,7 +999,7 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
                 key.keyCode?.let { keyCode ->
                     if (metaState != 0) {
                         val time = SystemClock.uptimeMillis()
-                        terminalView.dispatchKeyEvent(
+                        terminalView.asView().dispatchKeyEvent(
                             KeyEvent(
                                 time,
                                 time,
@@ -997,7 +1014,7 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
                             )
                         )
                     } else {
-                        terminalView.dispatchKeyEvent(KeyEvent(action, keyCode))
+                        terminalView.asView().dispatchKeyEvent(KeyEvent(action, keyCode))
                     }
                 }
                 if (action == KeyEvent.ACTION_UP) {
@@ -1023,7 +1040,7 @@ fun TerminalScreen(terminalAddress: TerminalAddress, tabId: String, mainViewMode
                         }
                         AndroidView(
                             factory = {
-                                terminalView.apply {
+                                terminalView.asView().apply {
                                     setOnFocusChangeListener { _, hasFocus ->
                                         isFocused = hasFocus
                                         if (hasFocus) {

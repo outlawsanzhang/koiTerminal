@@ -76,8 +76,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -257,6 +255,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     )
                 else -> innerPadding
             }
+        Log.d("MainScreen", "Composing. uiState=$uiState, lastValidState=$lastValidState, isRunning=$isRunning, installState=$installState, showIfError=$showIfError, showIfInstallerError=$showIfInstallerError, isFullscreen=$isFullscreen")
 
         Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.padding(padding).fillMaxSize()) {
@@ -274,7 +273,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     )
                 } else if (uiStateNow is MainUiState.Error && showIfError) {
                     ErrorScreen(
-                        error = (uiStateNow.handler as MainUiState.ErrorHandler.ShowBug).error,
+                        error = (uiStateNow.handler as MainUiState.ErrorHandler.ReportBug).error,
                         onDismiss = { viewModel.setShowIfError(false) },
                         onReset = {
                             Installer.initialize(context)
@@ -337,6 +336,15 @@ fun RunningScreen(state: MainUiState.Running, viewModel: MainViewModel, isFreefo
     val displayState by viewModel.displayState.collectAsStateWithLifecycle()
     val isFullscreen by viewModel.isFullscreen.collectAsStateWithLifecycle()
     val useVirtioConsole by VmController.useVirtioConsole.collectAsStateWithLifecycle()
+    val isTtydReady by VmController.ttydReadyState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(isTtydReady) {
+        // Refresh when console becomes ready
+        if (isTtydReady) {
+            Log.d("MainScreen", "Ttyd became ready. Adding tab")
+            viewModel.addTab()
+        }
+    }
 
     LaunchedEffect(isFreeformWindow) { viewModel.setIsFreeformWindow(isFreeformWindow) }
 
@@ -921,6 +929,7 @@ private fun DynamicSystemCaptionBarThemeEffect(
     }
 }
 
+@Composable
 fun ErrorScreen(error: Throwable, onDismiss: () -> Unit, onReset: () -> Unit) {
     val error = error as? Exception ?: Exception(error)
     Column(
