@@ -16,6 +16,7 @@
 package com.android.virtualization.koiterminal.new2.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.text.format.Formatter
 import android.view.ContextThemeWrapper
 import androidx.compose.foundation.Image
@@ -74,8 +75,11 @@ import com.android.virtualization.koiterminal.ImageArchive
 import com.android.virtualization.koiterminal.new2.core.InstallState
 import com.android.virtualization.koiterminal.new2.ui.main.InstallViewModel
 
+val TUTORIAL_LINK_URL = "https://github.com/outlawsanzhang/koiTerminal#how-to-use"
+
 @Composable
 fun InstallScreen(snackbarHostState: SnackbarHostState, viewModel: InstallViewModel = viewModel()) {
+    val context = LocalContext.current
     val state by viewModel.installState.collectAsStateWithLifecycle()
     val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val isUpgrade by viewModel.isUpgrade.collectAsStateWithLifecycle()
@@ -125,6 +129,16 @@ fun InstallScreen(snackbarHostState: SnackbarHostState, viewModel: InstallViewMo
                     showWifiOnly = showWifiOnly,
                     onWifiOnlyChange = { viewModel.setWifiOnly(it) },
                     onInstall = { if (ImageArchive.isLocalImage()) { if (isUpgrade) viewModel.upgradeVm() else viewModel.installVm() } },
+                    onTutorial = {
+                        // Using Sharesheet
+                        val sendIntent: Intent = Intent().apply {
+                            action = Intent.ACTION_SEND
+                            putExtra(Intent.EXTRA_TEXT, TUTORIAL_LINK_URL)
+                            type = "text/plain"
+                        }
+                        val shareIntent = Intent.createChooser(sendIntent, null)
+                        context.startActivity(shareIntent)
+                    },
                 )
             } else if (state.isStarted()) {
                 InstallScreenProgress(
@@ -169,7 +183,7 @@ private fun InstallScreenHeader(
             if (isUpgrade) {
                 stringResource(R.string.upgrade_desc_nobackup)
             } else {
-                stringResource(R.string.installer_desc, formattedSize)
+                stringResource(R.string.local_installer_desc_text_format)
             }
         Text(
             text = desc,
@@ -187,8 +201,9 @@ private fun InstallScreenButtons(
     showWifiOnly: Boolean,
     onWifiOnlyChange: (Boolean) -> Unit,
     onInstall: () -> Unit,
+    onTutorial: () -> Unit,
 ) {
-    if (showWifiOnly) {
+    if (false) { // no WiFi-only option for local
         Card(
             colors =
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -205,6 +220,7 @@ private fun InstallScreenButtons(
         Spacer(modifier = Modifier.height(32.dp))
     }
 
+    if (isUpgrade) {
     Button(
         onClick = onInstall,
         modifier = Modifier.wrapContentWidth().height(48.dp),
@@ -215,8 +231,24 @@ private fun InstallScreenButtons(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
     ) {
-        val textResId =
-            if (isUpgrade) R.string.upgrade_btn_upgrade else R.string.installer_btn_install
+        val textResId = R.string.upgrade_btn_upgrade
+        Text(text = stringResource(textResId), style = MaterialTheme.typography.labelLarge)
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+    } // otherwise it automatically installs.
+
+    Button(
+        onClick = onTutorial,
+        modifier = Modifier.wrapContentWidth().height(48.dp),
+        contentPadding = PaddingValues(horizontal = 32.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+            ),
+    ) {
+        val textResId = R.string.installer_tutorial_button_enabled_text
         Text(text = stringResource(textResId), style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -288,7 +320,7 @@ private fun InstallScreenProgress(
             }
         }
 
-        if (!autoInstall && showWifiOnly) {
+        if (false) { // no WiFi-only option for local
             Spacer(modifier = Modifier.height(16.dp))
             Card(
                 colors =
