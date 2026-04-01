@@ -224,6 +224,7 @@ class AndroidToVmBridge(
                 }
             }
         }
+        // This is now only called when TtydView is used, so console-only VM booting should be safe from aborts here.
         errorCallback("VM connection failed")
         return null
     }
