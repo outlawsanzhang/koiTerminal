@@ -476,12 +476,15 @@ object VmController {
                 }
                 configBuilder.setCustomImageConfig(customImageConfigBuilder.build())
 
-                val config = configBuilder.build()
+                var config = configBuilder.build()
                 Log.d(TAG, "VM Config: $config")
 
                 val vmm = context.getSystemService(VirtualMachineManager::class.java)!!
                 val vmName = config.customImageConfig!!.name!!
 
+                var callback = VmCallback(context, vmName)
+                virtualMachine = null
+                val try_start = suspend {
                 // We must unconditionally delete the VM directory before calling create().
                 // vmm.get() can fail (throwing VirtualMachineException) if the VM directory
                 // exists but its contents are corrupted or incomplete (e.g., missing instance_id
@@ -519,16 +522,38 @@ object VmController {
                             /* ignore */
                         }
                     }
-                    return@launch
-                }
+                } else {
 
                 virtualMachine = vm
                 consoleIO = NoLogger.setup(context, vm, Executors.newFixedThreadPool(2))
 
-                val callback = VmCallback(context, vmName)
+                callback = VmCallback(context, vmName)
 
                 vm.setCallback(vmExecutor, callback)
                 vm.run()
+                } // else (VmState.Starting)
+                } // let try_start = 
+                
+                try {
+                    try_start()
+                    if (virtualMachine == null) return@launch
+                } catch (e: VirtualMachineException) {
+                    // Check for denied Network permission (on GrapheneOS)
+                    val serviceSpecificException = e.cause
+                    if (serviceSpecificException?.message?.contains(Regex("""does not have the android\.permission\.INTERNET permission""")) == true) {
+                        // Override network to false
+                        customImageConfigBuilder.useNetwork(false)
+                        configBuilder.setCustomImageConfig(customImageConfigBuilder.build())
+                        config = configBuilder.build()
+                        // try again
+                        try_start()
+                        if (virtualMachine == null) return@launch
+                    } else {
+                        throw e
+                    }
+                }
+                val vm = virtualMachine!!
+
                 Log.i(TAG, "VM is running")
                 registerUsbPreferenceListener()
                 if (isUsbPassthroughEnabled()) {
