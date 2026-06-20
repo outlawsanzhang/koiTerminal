@@ -228,11 +228,6 @@ internal class ImageArchive {
                             val cidataBuildId = dir.resolve(InstalledImage.CIDATA_BUILD_ID_FILENAME)
                             Files.deleteIfExists(cidataBuildId)
                         }
-                    } else {
-                        val installedCidata = dir.resolve(CIDATA_NAME)
-                        Log.d(TAG, "Installing bundled cidata.iso")
-                        copyAsset(context, CIDATA_NAME, dir)
-                        copyAsset(context, InstalledImage.CIDATA_BUILD_ID_FILENAME, dir)
                     }
 
                     commitInstallationAt(dir)
