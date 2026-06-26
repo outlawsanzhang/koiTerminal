@@ -216,6 +216,9 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
     private val _isFontAdjustMode = MutableStateFlow(false)
     val isFontAdjustMode: StateFlow<Boolean> = _isFontAdjustMode.asStateFlow()
 
+    private val _showIfError = MutableStateFlow(false)
+    val showIfError: StateFlow<Boolean> = _showIfError.asStateFlow()
+
     private val _hasMandatoryPermissions = MutableStateFlow(false)
     val hasMandatoryPermissions: StateFlow<Boolean> = _hasMandatoryPermissions.asStateFlow()
 
@@ -435,6 +438,10 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
 
     fun clearSnackbarMessage() {
         _snackbarMessage.value = null
+    }
+
+    fun setShowIfError(enabled: Boolean) {
+        _showIfError.value = enabled
     }
 
     fun toggleDisplay() {
@@ -1118,6 +1125,7 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
                                     }
                             } else {
                                 // If installation is removed or checking, reset flags and UI.
+                                // FIXME: when VM is deleted in the background, this gets stuck
                                 hasVmEverStarted = false
                                 _showSettings.value = false
                                 clearRebootLoopCounter()

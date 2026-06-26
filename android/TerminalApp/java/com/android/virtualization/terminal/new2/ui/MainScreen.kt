@@ -44,12 +44,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isCaptionBarVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemGestures
@@ -58,9 +60,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -72,6 +76,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -143,6 +149,8 @@ fun MainScreen(viewModel: MainViewModel) {
     val showUrlForwardingOnboardingDialog by
         viewModel.showUrlForwardingOnboardingDialog.collectAsStateWithLifecycle()
     val isFontAdjustMode by viewModel.isFontAdjustMode.collectAsStateWithLifecycle()
+    val showIfInstallerError by Installer.showIfError.collectAsStateWithLifecycle()
+    val showIfError by viewModel.showIfError.collectAsStateWithLifecycle()
     val isFullscreen by viewModel.isFullscreen.collectAsStateWithLifecycle()
     val hasMandatoryPermissions by viewModel.hasMandatoryPermissions.collectAsStateWithLifecycle()
 
@@ -251,10 +259,27 @@ fun MainScreen(viewModel: MainViewModel) {
 
         Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+                val installStateNow = installState
+                val uiStateNow = uiState
                 if (!hasMandatoryPermissions) {
                     PermissionScreen(viewModel = viewModel)
                 } else if (installState !is InstallState.Installed) {
                     InstallScreen(snackbarHostState = snackbarHostState)
+                } else if (installStateNow is InstallState.Error && showIfInstallerError) {
+                    ErrorScreen(
+                        error = installStateNow.cause,
+                        onDismiss = { Installer.setShowIfError(false) },
+                        onReset = { Installer.initialize(context) },
+                    )
+                } else if (uiStateNow is MainUiState.Error && showIfError) {
+                    ErrorScreen(
+                        error = (uiStateNow.handler as MainUiState.ErrorHandler.ShowBug).error,
+                        onDismiss = { viewModel.setShowIfError(false) },
+                        onReset = {
+                            Installer.initialize(context)
+                            viewModel.restartVm()
+                        },
+                    )
                 } else
                     when (val state = lastValidState) {
                         is MainUiState.Ready -> {
@@ -481,16 +506,18 @@ private suspend fun handleError(
         when (handler) {
             is MainUiState.ErrorHandler.ReportBug -> {
                 val actionLabel =
-                    if (Application.betterBugEnabled)
                         activity.getString(R.string.error_btn_report_bug)
-                    else null
                 Triple(
                     R.string.error_title,
                     actionLabel,
                     {
-                        val error = handler.error
-                        val exception = error as? Exception ?: Exception(error)
-                        BetterBugLauncher.launchBetterBugActivity(activity, exception)
+                        if (Application.betterBugEnabled) {
+                            val error = handler.error
+                            val exception = error as? Exception ?: Exception(error)
+                            BetterBugLauncher.launchBetterBugActivity(activity, exception)
+                        } else {
+                            viewModel.setShowIfError(true)
+                        }
                     },
                 )
             }
@@ -882,5 +909,61 @@ private fun DynamicSystemCaptionBarThemeEffect(
                 it.insetsController?.setCaptionBarAppearance(isLight = isLight)
             }
         }
+    }
+}
+
+fun ErrorScreen(error: Throwable, onDismiss: () -> Unit, onReset: () -> Unit) {
+    val error = error as? Exception ?: Exception(error)
+    Column(
+        modifier =
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.error_title),
+            style = MaterialTheme.typography.headlineLarge,
+            textAlign = TextAlign.Left,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(32.dp))
+        Box(modifier = Modifier.fillMaxWidth().weight(4f)) {
+            Text(
+                text = Log.getStackTraceString(error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.matchParentSize().verticalScroll(rememberScrollState()),
+            )
+        }
+        Spacer(modifier = Modifier.height(32.dp))
+        val colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        )
+        Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Spacer(modifier = Modifier.width(32.dp))
+            Button(
+                onClick = {
+                    onDismiss()
+                    onReset()
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                colors = colors,
+            ) {
+                val textResId = R.string.settings_graphics_dlg_btn_restart
+                Text(text = stringResource(textResId), style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(modifier = Modifier.width(32.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                colors = colors,
+            ) {
+                val textResId = R.string.settings_graphics_dlg_btn_later
+                Text(text = stringResource(textResId), style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(modifier = Modifier.width(32.dp))
+        }
+        Spacer(modifier = Modifier.weight(1f))
     }
 }
