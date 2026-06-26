@@ -137,8 +137,12 @@ class InstallViewModel : ViewModel() {
                 retryCheck()
             }
             ActionType.ReportBug -> {
-                val exception = event.cause as? Exception ?: Exception(event.cause)
-                BetterBugLauncher.launchBetterBugActivity(activity, exception)
+                if (Application.betterBugEnabled) {
+                    val exception = event.cause as? Exception ?: Exception(event.cause)
+                    BetterBugLauncher.launchBetterBugActivity(activity, exception)
+                } else {
+                    Installer.setShowIfError(true)
+                }
             }
         }
     }
@@ -181,7 +185,7 @@ class InstallViewModel : ViewModel() {
             InstallState.ErrorCause.UninstallFailed,
             InstallState.ErrorCause.DeleteBackupFailed -> {
                 val actionLabelId =
-                    if (Application.betterBugEnabled) R.string.error_btn_report_bug else 0
+                    R.string.error_btn_report_bug
                 InstallUiEvent.ShowSnackbar(
                     R.string.error_title,
                     actionLabelId,
