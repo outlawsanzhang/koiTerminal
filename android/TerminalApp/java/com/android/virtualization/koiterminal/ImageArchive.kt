@@ -211,7 +211,7 @@ internal class ImageArchive {
                     }
 
                     // Override cidata if necessary. Assume overridden cidata uses AIDL guest agent.
-                    if (Build.isDebuggable() && extra_source.exists() == true) {
+                    if (extra_source.exists() == true) {
                         Log.d(TAG, "Installing /sdcard/linux/cidata.iso")
 
                         val cidataPath = dir.resolve(extra_source.fileName)

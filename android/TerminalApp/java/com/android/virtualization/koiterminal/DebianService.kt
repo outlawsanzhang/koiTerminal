@@ -44,7 +44,6 @@ import kotlinx.coroutines.launch
 internal class DebianService(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val cid: Int,
     private val guestAgent: IGuestAgent,
     private val service: IDebianService,
 ) : DebianServiceBase {
@@ -67,7 +66,7 @@ internal class DebianService(
 
         scope.launch(Dispatchers.IO) {
             try {
-                ForwarderHost.run(cid, ForwarderHostCallback(service))
+                ForwarderHost.run(0, ForwarderHostCallback(service))
             } catch (e: Exception) {
                 Log.d(TAG, "Exception from JNI", e)
             }

@@ -461,6 +461,7 @@ fun DisplayController(viewModel: MainViewModel) {
             DisplayControllerButton(
                 checked = isExpanded,
                 onCheckedChange = {
+                    // Display does not work right now. Avoid crashing
                     if (isFullscreen) {
                         isExpandedLocally = !isExpandedLocally
                     } else {
