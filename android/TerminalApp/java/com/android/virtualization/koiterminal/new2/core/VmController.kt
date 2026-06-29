@@ -35,7 +35,6 @@ import android.system.virtualmachine.VirtualMachineCustomImageConfig
 import android.system.virtualmachine.VirtualMachineException
 import android.system.virtualmachine.VirtualMachineManager
 import android.util.Log
-import com.android.system.virtualmachine.flags.Flags
 import com.android.virtualization.debian.aidl.IDebianService
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
@@ -413,7 +412,7 @@ object VmController {
                     if (waylandBridgeEnabled) {
                         customImageConfigBuilder.addParam("wayland_bridge=true")
                     }
-                    if (Flags.vhostUserNetwork()) {
+                    if (true) { // Flags.vhostUserNetwork()
                         val userspaceNetworkEnabled =
                             sharedPref.getBoolean(SettingsViewModel.KEY_USERSPACE_NETWORK, false)
                         if (userspaceNetworkEnabled) {
@@ -512,7 +511,7 @@ object VmController {
 
                 vm.setCallback(vmExecutor, callback)
                 vm.run()
-                Log.i(TAG, "VM is running (CID: ${vm.cid})")
+                Log.i(TAG, "VM is running")
                 registerUsbPreferenceListener()
                 if (isUsbPassthroughEnabled()) {
                     usbPreferenceJob?.cancel()
@@ -527,7 +526,7 @@ object VmController {
                     Log.i(TAG, "Connect to ttyd using vsock")
                     val bridge =
                         AndroidToVmBridge(
-                            vmCid = virtualMachine!!.cid,
+                            virtualMachine!!,
                             errorCallback = { message -> onBridgeError(vm, message) },
                         )
                     val bridgePort = bridge.start()
@@ -806,21 +805,21 @@ object VmController {
     private const val ACTION_USB_PERMISSION = "com.android.virtualization.terminal.USB_PERMISSION"
 
     private fun registerUsbPreferenceListener() {
-        if (!Flags.terminalUsbSupport()) return
+        if (false) return // !Flags.terminalUsbSupport()
         val sharedPref =
             context.getSharedPreferences(SettingsViewModel.PREFS_NAME, Context.MODE_PRIVATE)
         sharedPref.registerOnSharedPreferenceChangeListener(sharedPreferenceChangeListener)
     }
 
     private fun unregisterUsbPreferenceListener() {
-        if (!Flags.terminalUsbSupport()) return
+        if (false) return // !Flags.terminalUsbSupport()
         val sharedPref =
             context.getSharedPreferences(SettingsViewModel.PREFS_NAME, Context.MODE_PRIVATE)
         sharedPref.unregisterOnSharedPreferenceChangeListener(sharedPreferenceChangeListener)
     }
 
     private fun isUsbPassthroughEnabled(): Boolean {
-        if (!Flags.terminalUsbSupport()) return false
+        if (false) return false // !Flags.terminalUsbSupport()
         val sharedPref =
             context.getSharedPreferences(SettingsViewModel.PREFS_NAME, Context.MODE_PRIVATE)
         return sharedPref.getBoolean(SettingsViewModel.KEY_USB_PASSTHROUGH, false)
@@ -1014,7 +1013,7 @@ object VmController {
     }
 
     private fun onUsbPassthroughPreferenceChanged(enabled: Boolean) {
-        if (!Flags.terminalUsbSupport()) return
+        if (false) return // !Flags.terminalUsbSupport()
         val vm = virtualMachine
         if (vm == null || vm.status != VirtualMachine.STATUS_RUNNING) return
 
@@ -1053,7 +1052,7 @@ object VmController {
     }
 
     fun autoShareFolders() {
-        if (!Flags.selectiveHostFileSharing()) {
+        if (false) { // !Flags.selectiveHostFileSharing()
             return
         }
         val vm = virtualMachine ?: return
@@ -1083,7 +1082,7 @@ object VmController {
 
     suspend fun shareDirectory(uri: android.net.Uri): Result<Unit> =
         withContext(Dispatchers.IO) {
-            if (!Flags.selectiveHostFileSharing()) {
+            if (false) { // !Flags.selectiveHostFileSharing()
                 return@withContext Result.failure(IllegalStateException("Feature flag disabled"))
             }
             val path =
@@ -1106,7 +1105,7 @@ object VmController {
 
     suspend fun unshareDirectory(uri: android.net.Uri): Result<Unit> =
         withContext(Dispatchers.IO) {
-            if (!Flags.selectiveHostFileSharing()) {
+            if (false) { // !Flags.selectiveHostFileSharing()
                 return@withContext Result.failure(IllegalStateException("Feature flag disabled"))
             }
             val path =

@@ -120,7 +120,7 @@ class GuestAgentController(
                 stopOnControlThread()
             }
             val serviceInstance =
-                DebianService(context, controllerScope, vm.cid, guestAgent, service)
+                DebianService(context, controllerScope, guestAgent, service)
             debianService = serviceInstance
 
             withContext(Dispatchers.IO) {

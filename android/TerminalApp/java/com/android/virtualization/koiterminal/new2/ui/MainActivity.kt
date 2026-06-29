@@ -117,12 +117,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        MediaScannerConnection.scanFile(
-            this,
-            arrayOf("/storage/emulated/${userId}/Download"),
-            null /* mimeTypes */,
-            null, /* callback */
-        )
+        // We don't have access to Media. No scanning
     }
 
     private fun verifyAndEnrichIntent(intent: Intent): Intent {

@@ -69,7 +69,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import com.android.system.virtualmachine.flags.Flags
 import com.android.virtualization.koiterminal.GuestPathSanitizer
 import com.android.virtualization.koiterminal.LinuxVmManager
 import com.android.virtualization.koiterminal.R
@@ -100,7 +99,7 @@ class TerminalIntentActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         when {
-            Flags.selectiveHostFileSharing() && intent.action == ACTION_SHARE_DIRECTORY -> {
+            intent.action == ACTION_SHARE_DIRECTORY -> { // Flags.selectiveHostFileSharing() && 
                 handleActionShareDirectory()
             }
             intent.action == Intent.ACTION_VIEW -> handleActionViewCommand()

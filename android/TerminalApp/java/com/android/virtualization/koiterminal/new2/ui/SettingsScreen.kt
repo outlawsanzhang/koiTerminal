@@ -119,7 +119,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.android.system.virtualmachine.flags.Flags
 import com.android.virtualization.koiterminal.Application
 import com.android.virtualization.koiterminal.GraphicsManager
 import com.android.virtualization.koiterminal.R
@@ -178,7 +177,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: MainViewModel = viewModel()) {
 
     val destinations = remember {
         SettingsDestination.values().filter {
-            it != SettingsDestination.SharedFolders || Flags.selectiveHostFileSharing()
+            it != SettingsDestination.SharedFolders || true // Flags.selectiveHostFileSharing()
         }
     }
 
@@ -679,7 +678,7 @@ fun AdvancedPage(
                 )
             }
 
-            if (Flags.vhostUserNetwork()) {
+            if (true) { // Flags.vhostUserNetwork()
                 HorizontalDivider()
                 SettingsListItem(
                     modifier =
@@ -701,7 +700,7 @@ fun AdvancedPage(
                 )
             }
 
-            if (Flags.terminalUsbSupport()) {
+            if (true) { // Flags.terminalUsbSupport()
                 HorizontalDivider()
                 SettingsListItem(
                     modifier =

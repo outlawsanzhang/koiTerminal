@@ -31,7 +31,6 @@ import android.provider.DocumentsProvider
 import android.util.Log
 import android.webkit.MimeTypeMap
 import com.android.internal.util.Preconditions
-import com.android.system.virtualmachine.flags.Flags
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.new2.core.VmController
@@ -144,7 +143,7 @@ class GuestDocumentsProvider : DocumentsProvider() {
         Log.d(TAG, "queryRoots")
         val cursor = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
         val ctx = context ?: return cursor
-        if (!Flags.guestFileSharing() || !InstalledImage.getDefault(ctx).isInstalled()) {
+        if (!InstalledImage.getDefault(ctx).isInstalled()) { // !Flags.guestFileSharing() || 
             Log.d(TAG, "Guest file sharing is disabled or VM is not installed. Hiding root.")
             return cursor
         }

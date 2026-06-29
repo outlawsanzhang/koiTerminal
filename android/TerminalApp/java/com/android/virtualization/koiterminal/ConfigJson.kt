@@ -23,7 +23,6 @@ import android.system.virtualmachine.VirtualMachineCustomImageConfig
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
-import com.android.system.virtualmachine.flags.Flags
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import java.io.BufferedReader
@@ -31,6 +30,7 @@ import java.io.FileReader
 import java.io.IOException
 import java.io.Reader
 import java.lang.Exception
+import java.lang.NoSuchMethodError
 import java.lang.RuntimeException
 import java.nio.file.Path
 
@@ -141,7 +141,7 @@ internal data class ConfigJson(
             builder.setGpuConfig(gpu.toConfig(context, waylandBridgeEnabled))
         }
 
-        if (Flags.terminalUsbSupport() && usb_config != null) {
+        if (usb_config != null) { // Flags.terminalUsbSupport() && 
             builder.setUsbConfig(usb_config.toConfig())
         }
 
@@ -195,6 +195,8 @@ internal data class ConfigJson(
                 }
                 return null
             } catch (e: PackageManager.NameNotFoundException) {
+                return null
+            } catch (e: NoSuchMethodError) {
                 return null
             }
         }
@@ -352,7 +354,6 @@ internal data class ConfigJson(
             val rules: Map<String, String> =
                 mapOf(
                     "\\\$PAYLOAD_DIR" to InstalledImage.getDefault(context).installDir.toString(),
-                    "\\\$USER_ID" to context.userId.toString(),
                     "\\\$PACKAGE_NAME" to context.getPackageName(),
                     "\\\$APP_DATA_DIR" to context.getDataDir().toString(),
                 )
