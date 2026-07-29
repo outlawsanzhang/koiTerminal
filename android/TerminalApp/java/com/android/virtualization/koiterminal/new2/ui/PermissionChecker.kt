@@ -28,7 +28,7 @@ import com.android.virtualization.koiterminal.new2.ui.main.MainViewModel
 // service, host-guest networking).
 // VM boot is blocked if mandatory permissions are missing.
 internal val MANDATORY_PERMISSIONS =
-    arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_LOCAL_NETWORK)
+    arrayOf(Manifest.permission.POST_NOTIFICATIONS)
 
 @Composable
 fun PermissionChecker(viewModel: MainViewModel) {
