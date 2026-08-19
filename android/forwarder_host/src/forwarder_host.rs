@@ -19,30 +19,25 @@
 
 use std::collections::btree_map::Entry as BTreeMapEntry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::error::Error as stdError;
 use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
-use std::os::unix::io::AsRawFd;
+use std::os::unix::io::{AsRawFd, RawFd};
 use std::result;
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Duration;
 
-use android_logger::Config;
+use android_logger::{Config, FilterBuilder};
 use forwarder::forwarder::ForwarderSession;
-use jni::JNIEnv;
+use forwarder::stream::{AsyncBorrowedFdStream};
 use jni::objects::{GlobalRef, JClass, JIntArray, JObject, JValue};
 use jni::sys::jint;
 use jni::{JNIEnv, JavaVM};
 use log::{LevelFilter, debug, error, info, warn};
 use nix::sys::eventfd::{EfdFlags, EventFd};
 use poll_token_derive::PollToken;
+use tokio::runtime::Runtime;
 use vmm_sys_util::poll::{PollContext, PollToken};
-use vsock::VMADDR_CID_ANY;
-use vsock::VsockListener;
-
-const CHUNNEL_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-const VMADDR_PORT_ANY: u32 = u32::MAX;
 
 static SHUTDOWN_EVT: LazyLock<EventFd> =
     LazyLock::new(|| EventFd::new().expect("Could not create shutdown eventfd"));
@@ -54,11 +49,16 @@ static UPDATE_EVT: LazyLock<EventFd> = LazyLock::new(|| {
 static UPDATE_QUEUE: LazyLock<Arc<Mutex<VecDeque<u16>>>> =
     LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
+static DISCONN_EVT: LazyLock<EventFd> = LazyLock::new(|| {
+    EventFd::from_flags(EfdFlags::EFD_SEMAPHORE).expect("Could not create disconnect eventfd")
+});
+
+static DISCONN_QUEUE: LazyLock<Arc<Mutex<VecDeque<RawFd>>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
+
 #[remain::sorted]
 #[derive(Debug)]
 enum Error {
-    BindVsock(io::Error),
-    IncorrectCid(u32),
     JNI(jni::errors::Error),
     LaunchForwarderGuest(jni::errors::Error),
     NoListenerForPort(u16),
@@ -67,14 +67,12 @@ enum Error {
     PollContextDelete(vmm_sys_util::errno::Error),
     PollContextNew(vmm_sys_util::errno::Error),
     PollWait(vmm_sys_util::errno::Error),
-    SetVsockNonblocking(io::Error),
     ShutdownRequested,
     TcpAccept(io::Error),
     TcpListenerPort(io::Error),
     UpdateEventRead(nix::Error),
-    VsockAccept(io::Error),
-    VsockAcceptTimeout,
-    VsockListenerPort(io::Error),
+    VsockConnect(jni::errors::Error),
+    VsockDisconnect(jni::errors::Error),
 }
 
 type Result<T> = result::Result<T, Error>;
@@ -86,8 +84,6 @@ impl fmt::Display for Error {
 
         #[remain::sorted]
         match self {
-            BindVsock(e) => write!(f, "failed to bind vsock: {e}"),
-            IncorrectCid(cid) => write!(f, "chunnel connection from unexpected cid {cid}"),
             JNI(e) => {
                 let e_src = e.source();
                 write!(f, "JNI error: {e:#?} ({e}), {e_src:#?}")
@@ -99,16 +95,20 @@ impl fmt::Display for Error {
             PollContextDelete(e) => write!(f, "failed to delete fd from poll context: {e}"),
             PollContextNew(e) => write!(f, "failed to create poll context: {e}"),
             PollWait(e) => write!(f, "failed to wait for poll: {e}"),
-            SetVsockNonblocking(e) => write!(f, "failed to set vsock to nonblocking: {e}"),
             ShutdownRequested => write!(f, "shutdown requested during forwarder session creation"),
             TcpAccept(e) => write!(f, "failed to accept tcp: {e}"),
             TcpListenerPort(e) => {
                 write!(f, "failed to read local sockaddr for tcp listener: {e}")
             }
             UpdateEventRead(e) => write!(f, "failed to read update eventfd: {e}"),
-            VsockAccept(e) => write!(f, "failed to accept vsock: {e}"),
-            VsockAcceptTimeout => write!(f, "timed out waiting for vsock connection"),
-            VsockListenerPort(e) => write!(f, "failed to get vsock listener port: {e}"),
+            VsockConnect(e) => {
+                let e_src = e.source();
+                write!(f, "failed to connect vsock: {e:#?} ({e}), {e_src:#?}")
+            },
+            VsockDisconnect(e) => {
+                let e_src = e.source();
+                write!(f, "failed to disconnect vsock: {e:#?} ({e}), {e_src:#?}")
+            },
         }
     }
 }
@@ -122,6 +122,7 @@ type SessionTag = u32;
 enum Token {
     Shutdown,
     UpdatePorts,
+    VsockDisconnect,
     Ipv4Listener(u16),
     Ipv6Listener(u16),
     LocalSocket(SessionTag),
@@ -213,6 +214,7 @@ struct ForwarderSessions {
     tcp4_forwarders: HashMap<SessionTag, ForwarderSession>,
     cid: u32,
     jni_h: Arc<Mutex<JNIHandler>>,
+    rt: Arc<Runtime>,
 }
 
 impl ForwarderSessions {
@@ -226,6 +228,12 @@ impl ForwarderSessions {
                 vm: jni_env.get_java_vm().map_err(Error::JNI)?,
                 cb: jni_env.new_global_ref(jni_cb).map_err(Error::JNI)?,
             })),
+            rt: Arc::new(
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to create tokio runtime")
+            ),
         })
     }
 
@@ -280,6 +288,7 @@ impl ForwarderSessions {
                 let _listening_port = self.listening_ports.remove(port);
             }
         }
+        info!("forwarder_host ports: active {active_ports:?}, listening {0:?}", self.listening_ports.keys());
 
         // Consume the eventfd.
         UPDATE_EVT.read().map_err(Error::UpdateEventRead)?;
@@ -287,12 +296,29 @@ impl ForwarderSessions {
         Ok(())
     }
 
+    /// Disconnect all fd queued for disconnection
+    fn process_disconnect_queue(&mut self) -> Result<()> {
+        // Unwrap of LockResult is customary.
+        let mut disconnect_queue = DISCONN_QUEUE.lock().unwrap();
+
+        // Disconnect connections one by one
+        while let Some(fd) = disconnect_queue.pop_front() {
+            self.jni_h.lock().unwrap().hostDisconnectVsock(fd)?;
+        }
+
+        // Consume the eventfd.
+        DISCONN_EVT.read().map_err(Error::RcsEventRead)?;
+
+        Ok(())
+    }
+
     fn accept_connection(
         &mut self,
-        poll_ctx: &PollContext<Token>,
+        _poll_ctx: &PollContext<Token>,
         port: u16,
         sock_family: SocketFamily,
     ) -> Result<()> {
+        info!("Incoming connection on port {port}");
         let port_listeners =
             self.listening_ports.get(&port).ok_or(Error::NoListenerForPort(port))?;
 
@@ -301,13 +327,13 @@ impl ForwarderSessions {
             SocketFamily::Ipv6 => &port_listeners.tcp6_listener,
         };
 
-        // This session should be dropped if any of the PollContext setup fails. Since the only
-        // extant fds for the underlying sockets will be closed, they will be unregistered from
-        // epoll set automatically.
+        // Switching to tokio session due to stability issues.
         let jni_h = self.jni_h.clone();
-        let session =
-            create_forwarder_session(listener, self.cid, jni_h)?;
+        spawn_forwarder_session(listener, self.cid, jni_h, self.rt.clone())?;
+        Ok(())
+    }
 
+    fn include_session(&mut self, poll_ctx: &PollContext<Token>, session: ForwarderSession, port: i32) -> Result<()> {
         let tag = session.local_stream().as_raw_fd() as u32;
 
         poll_ctx
@@ -319,6 +345,7 @@ impl ForwarderSessions {
 
         self.tcp4_forwarders.insert(tag, session);
 
+        info!("Event-based forwarder created and running for incoming connection on port {port}");
         Ok(())
     }
 
@@ -328,6 +355,8 @@ impl ForwarderSessions {
         if shutdown {
             poll_ctx.delete(session.local_stream()).map_err(Error::PollContextDelete)?;
             if session.is_shut_down() {
+                let vsock_rawfd = session.remote_stream().as_raw_fd();
+                self.jni_h.lock().unwrap().hostDisconnectVsock(vsock_rawfd).ok();
                 self.tcp4_forwarders.remove(&tag);
             }
         }
@@ -345,6 +374,8 @@ impl ForwarderSessions {
         if shutdown {
             poll_ctx.delete(session.remote_stream()).map_err(Error::PollContextDelete)?;
             if session.is_shut_down() {
+                let vsock_rawfd = session.remote_stream().as_raw_fd();
+                self.jni_h.lock().unwrap().hostDisconnectVsock(vsock_rawfd).ok();
                 self.tcp4_forwarders.remove(&tag);
             }
         }
@@ -352,9 +383,31 @@ impl ForwarderSessions {
         Ok(())
     }
 
-    fn run(&mut self) -> Result<()> {
+    // FIXME: as of Android 17 (no QPR), upstream implemented this in a way that, if the VM is very slow in either
+    //     accepting connections or reading what this writes, then this function would be blocked
+    //     on processing just one event, and the rest gets queued up until it unblocks.
+    //     An easy proof-of-concept is, on vanilla Terminal app,
+    //         dd if=/dev/random of=~/server/random bs=1024 count=102400 # prepare a 100MB random file for download
+    //         python3 -m http.server 8080
+    //     And allow port forwarding for port 8080. Open browser and load localhost:8080, and a directory listing
+    //     of ~/server in the VM will show, and you can download the random file at this point.
+    //     Then on Termux, install python, and in python, run
+    //         import time
+    //         import socket
+    //         s = socket.socket()
+    //         s.connect(("127.0.0.1", 8080)) # connect to the VM's python http server via port-forwarding
+    //         s.send(b"GET /random HTTP/1.1\r\nHost: localhost:8080\r\nUser-Agent: curl/8.18.0\r\nAccept: */*\r\n\r\n")
+    //         print(s.recv(1024)) # Download only 1KB of the 100MB random file and let the stream hang
+    //         time.sleep(3600) # Let it sit for an hour
+    //     When python is sleeping, you will find that the browser is no longer able to reload localhost:8080 or
+    //     download the random file.
+    //     Quit/kill python and the browser will be able to load again.
+    // 
+    //     Anyway, good luck running anything multithreaded with it. I'm gonna refactor it with tokio.
+    fn run(mut self) -> Result<()> {
         let poll_ctx: PollContext<Token> = PollContext::new().map_err(Error::PollContextNew)?;
         poll_ctx.add(&*UPDATE_EVT, Token::UpdatePorts).map_err(Error::PollContextAdd)?;
+        poll_ctx.add(&*DISCONN_EVT, Token::VsockDisconnect).map_err(Error::PollContextAdd)?;
         poll_ctx.add(&*SHUTDOWN_EVT, Token::Shutdown).map_err(Error::PollContextAdd)?;
 
         loop {
@@ -363,11 +416,19 @@ impl ForwarderSessions {
             for event in events.iter_readable() {
                 match event.token() {
                     Token::Shutdown => {
+                        let mut jni_h = self.jni_h.lock().unwrap();
+                        jni_h.hostDisconnectVsock(-1) // disconnect all
+                            .inspect_err(|e| error!("ForwarderSession shutdown dirty, closing vsock error: {e}")).ok();
                         return Ok(());
                     }
                     Token::UpdatePorts => {
                         if let Err(e) = self.process_update_queue(&poll_ctx) {
                             error!("error updating listening ports: {e}");
+                        }
+                    }
+                    Token::VsockDisconnect => {
+                        if let Err(e) = self.process_disconnect_queue() {
+                            error!("error processing disconnecting vsock ports: {e}");
                         }
                     }
                     Token::Ipv4Listener(port) => {
@@ -399,50 +460,57 @@ impl ForwarderSessions {
 }
 
 /// Creates a forwarder session from a `listener` that has a pending connection to accept.
-fn create_forwarder_session(
+fn spawn_forwarder_session(
     listener: &TcpListener,
-    cid: u32,
+    _cid: u32,
     jni_h: Arc<Mutex<JNIHandler>>,
-) -> Result<ForwarderSession> {
+    rt: Arc<Runtime>,
+) -> Result<()> {
     let (tcp_stream, _) = listener.accept().map_err(Error::TcpAccept)?;
-    // Bind a vsock port, tell the guest to connect, and accept the connection.
-    let vsock_listener = VsockListener::bind_with_cid_port(VMADDR_CID_ANY, VMADDR_PORT_ANY)
-        .map_err(Error::BindVsock)?;
-    vsock_listener.set_nonblocking(true).map_err(Error::SetVsockNonblocking)?;
+    tcp_stream.set_nonblocking(true).map_err(Error::TcpAccept)?;
+    // Cannot bind vsock ports due to permission issues. Use callback to obtain connection instead.
+    // Note that the original implementation is host=initiate + guest=connect,
+    // while using connectVsock() can only give you host=connect + guest=initiate.
+    // Therefore, a different guest/linux_vm_manager implementation is needed to switch from
+    //   socat VSOCK-CONNECT...
+    // to
+    //   socat VSOCK-LISTEN...
 
     let tcp4_port = listener.local_addr().map_err(Error::TcpListenerPort)?.port();
-    let vsock_port = vsock_listener.local_addr().map_err(Error::VsockListenerPort)?.port();
+    let vsock_port = tcp4_port;
+
+    // Ask guest to connect.
+    info!("forwarder_host setting up guest connection: VSOCK-LISTEN ({vsock_port}) > TCP-CONNECT ({tcp4_port})");
+
+    // Note: now guaranteed to have accepted the vsock connection on return
     jni_h.lock().unwrap().onForwardingRequestReceived(tcp4_port as i32, vsock_port as i32)?;
-
-    #[derive(PollToken)]
-    enum Token {
-        VsockAccept,
-        Shutdown,
-    }
-
+    // Check if shutdown is requested
     let poll_ctx: PollContext<Token> = PollContext::new().map_err(Error::PollContextNew)?;
-    poll_ctx.add(&vsock_listener, Token::VsockAccept).map_err(Error::PollContextAdd)?;
     poll_ctx.add(&*SHUTDOWN_EVT, Token::Shutdown).map_err(Error::PollContextAdd)?;
-
-    // Wait a few seconds for the guest to connect.
-    let events = poll_ctx.wait_timeout(CHUNNEL_CONNECT_TIMEOUT).map_err(Error::PollWait)?;
-
+    let events = poll_ctx.wait_timeout(std::time::Duration::from_secs(0)).map_err(Error::PollWait)?;
     if let Some(event) = events.iter_readable().next() {
-        match event.token() {
-            Token::VsockAccept => {
-                let (vsock_stream, sockaddr) =
-                    vsock_listener.accept().map_err(Error::VsockAccept)?;
-                if sockaddr.cid() != cid {
-                    Err(Error::IncorrectCid(sockaddr.cid()))
-                } else {
-                    Ok(ForwarderSession::new(tcp_stream.into(), vsock_stream.into()))
-                }
-            }
-            Token::Shutdown => Err(Error::ShutdownRequested),
-        }
-    } else {
-        Err(Error::VsockAcceptTimeout)
+        if let Token::Shutdown = event.token() { Err(Error::ShutdownRequested)? }
     }
+    // Connect from host and assume that the guest is listening on the vsock.
+    info!("forwarder_host setting up connection: TCP-LISTEN ({tcp4_port}) > VSOCK-CONNECT ({vsock_port})");
+    let vsock_rawfd = jni_h.lock().unwrap().hostConnectVsock(vsock_port.into())?;
+
+    rt.clone().spawn(async move {
+        // The original workflow of listening for vsock connection does not apply.
+        // Simply try connecting the vsock.
+        // Safety: fd only used in rust, and closing in jni is called when done, and specified not handling closing
+        let mut vsock_stream = unsafe { AsyncBorrowedFdStream::new(&vsock_rawfd, rt, true) };
+        let mut tcp_stream = tokio::net::TcpStream::from_std(tcp_stream).map_err(Error::TcpAccept)?;
+        match tokio::io::copy_bidirectional(&mut vsock_stream, &mut tcp_stream).await {
+            Ok(res) => debug!("transfer closed ({}, {})", res.0, res.1),
+            Err(err) => error!("transfer error: {:?}", err),
+        }
+        let mut disc_queue = DISCONN_QUEUE.lock().unwrap();
+        disc_queue.push_back(vsock_rawfd);
+        DISCONN_EVT.write(1).expect("failed to write disconnect eventfd");
+        Ok::<(), Error>(())
+    });
+    Ok(())
 }
 
 fn run_forwarder_host(cid: i32, jni_env: JNIEnv, jni_cb: JObject) -> Result<()> {
@@ -460,7 +528,8 @@ pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_run(
     callback: JObject,
 ) {
     android_logger::init_once(
-        Config::default().with_max_level(LevelFilter::Debug).with_tag("ForwarderHost"),
+        Config::default().with_max_level(LevelFilter::Debug).with_tag("ForwarderHost")
+            .with_filter(FilterBuilder::new().parse("debug,tokio=info").build()),
     );
 
     // Clear shutdown event FD before running forwarder host.

@@ -73,6 +73,7 @@ class GuestAgentController(
     private val scope: CoroutineScope,
 ) {
     private val aidlGuestAgent = image.isAidlGuestAgent()
+    private var vm: VirtualMachine? = null
     private val controllerJob = SupervisorJob(scope.coroutineContext[Job])
     private val controllerScope = CoroutineScope(scope.coroutineContext + controllerJob)
 
@@ -117,12 +118,14 @@ class GuestAgentController(
                 Log.w(TAG, "Ignoring AIDL setup. soong generated CIDATA is required")
                 return@withContext
             }
+            this@GuestAgentController.vm = vm
+            Log.d(TAG, "Starting guest agent controller with AIDL")
             if (debianService != null) {
                 Log.w(TAG, "GuestAgentController is started again. It might have crashed.")
                 stopOnControlThread()
             }
             val serviceInstance =
-                DebianService(context, controllerScope, image, guestAgent, service)
+                DebianService(context, controllerScope, image, vm, guestAgent, service)
             debianService = serviceInstance
 
             withContext(Dispatchers.IO) {
@@ -228,6 +231,7 @@ class GuestAgentController(
 
     fun enablePortForwarding(port: Int, enable: Boolean) {
         portsStateManager.updateEnabledPort(port, enable)
+        Log.d(TAG, "portsStateManager.updateEnabledPort($port, $enable)")
     }
 
     fun enableTransientAppPorts(comm: String, ports: IntArray?) {

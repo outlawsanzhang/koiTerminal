@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.RemoteException
 import android.system.virtualizationcommon.IGuestAgent
+import android.system.virtualmachine.VirtualMachine
 import android.util.Log
 import androidx.annotation.Keep
 import com.android.virtualization.debian.aidl.IDebianService
@@ -32,7 +33,7 @@ import com.android.virtualization.debian.aidl.IVmUrlResponseCallback
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.Constants.TAG
-import com.android.virtualization.koiterminal.ForwarderHost.ForwardingCallback
+import com.android.virtualization.koiterminal.ForwarderHost.ForwardingCallbackImpl
 import com.android.virtualization.koiterminal.new2.core.VmUriHandler
 import com.android.virtualization.koiterminal.new2.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ internal class DebianService(
     private val context: Context,
     private val scope: CoroutineScope,
     private val image: InstalledImage,
+    private val vm: VirtualMachine,
     private val guestAgent: IGuestAgent,
     private val service: IDebianService,
 ) : DebianServiceBase {
@@ -67,7 +69,7 @@ internal class DebianService(
 
         scope.launch(Dispatchers.IO) {
             try {
-                ForwarderHost.run(0, ForwarderHostCallback(service))
+                ForwarderHost.run(0, ForwarderHostCallback(service, vm))
             } catch (e: Exception) {
                 Log.d(TAG, "Exception from JNI", e)
             }
@@ -237,10 +239,13 @@ internal class DebianService(
     }
 
     @Keep
-    private class ForwarderHostCallback(private val service: IDebianService) : ForwardingCallback {
+    private class ForwarderHostCallback(private val service: IDebianService, vm: VirtualMachine) : ForwardingCallbackImpl(vm) {
         override fun onForwardingRequestReceived(guestTcpPort: Int, vsockPort: Int) {
+            // Note: now guaranteed to be listening the vsock connection on return
             try {
+                Log.d(TAG, "service.requestForwarding($guestTcpPort, $vsockPort)")
                 service.requestForwarding(guestTcpPort, vsockPort)
+                Log.d(TAG, "service.requestForwarding($guestTcpPort, $vsockPort) done")
             } catch (e: RemoteException) {
                 Log.e(
                     TAG,
