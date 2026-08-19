@@ -386,6 +386,7 @@ object VmController {
                         ?: (consoleType == SettingsViewModel.CONSOLE_TYPE_VIRTIO_CONSOLE)
                 _useVirtioConsole.value = effectiveUseVirtioConsole
                 val configBuilder = json.toConfigBuilder(context)
+                Log.d(TAG, "image.isAidlGuestAgent=${image.isAidlGuestAgent()}")
                 if (effectiveUseVirtioConsole) {
                     configBuilder.setVmConsoleInputSupported(true)
                 }

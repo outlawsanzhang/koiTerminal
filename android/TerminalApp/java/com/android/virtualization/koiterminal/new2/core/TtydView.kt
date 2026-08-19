@@ -650,7 +650,9 @@ class TtydView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
                             window.TerminalApp.showError();
                         } else {
                             retryCount--;
-                            console.log("waiting for xterm... remaining retries " + retryCount);
+                            if (retryCount % 10 === 0) {
+                                console.log("waiting for xterm... remaining retries " + retryCount);
+                            }
                             setTimeout(check, $retryDelay);
                         }
                     };

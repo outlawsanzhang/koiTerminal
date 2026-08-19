@@ -15,6 +15,10 @@
  */
 package com.android.virtualization.koiterminal
 
+import android.os.ParcelFileDescriptor
+import android.system.virtualmachine.VirtualMachine
+import android.util.Log
+
 object ForwarderHost {
     init {
         System.loadLibrary("forwarder_host_jni")
@@ -28,5 +32,61 @@ object ForwarderHost {
 
     interface ForwardingCallback {
         fun onForwardingRequestReceived(guestTcpPort: Int, vsockPort: Int)
+        fun hostConnectVsock(vsockPort: Int): Int
+        fun hostDisconnectVsock(vsockFd: Int)
+    }
+
+    abstract class ForwardingCallbackImpl(private val vm: VirtualMachine): ForwardingCallback {
+        private val connections: MutableMap<Int, ParcelFileDescriptor> = hashMapOf()
+
+        override fun hostConnectVsock(vsockPort: Int): Int {
+            for (retry in 1..RETRIES) {
+                try {
+                    val pfd = vm.connectVsock(vsockPort.toLong())
+                    val oldPfd = connections.remove(pfd.fd)
+                    oldPfd?.close()
+                    connections[pfd.fd] = pfd
+                    return pfd.fd
+                } catch (e: Exception) {
+                    if (retry == RETRIES) {
+                        Log.e("ForwarderHost", "ForwarderHost hostConnectVsock failed (retry = ${retry})", e)
+                        throw e
+                    } else {
+                        Log.e("ForwarderHost", "ForwarderHost hostConnectVsock failed (retry = ${retry}), ${e.message}")
+                    }
+                    Thread.sleep(RETRY_MS)
+                }
+            }
+            // Unreachable
+            return -1
+        }
+
+        override fun hostDisconnectVsock(vsockFd: Int) {
+            if (vsockFd == -1) {
+                // Shortcut for disconnect all
+                for ((key, pfd) in connections) {
+                    try {
+                        pfd.close()
+                    } catch (e: Exception) {
+                        Log.e("ForwarderHost", "ForwarderHost hostDisconnectVsock failed on pfd=${pfd.fd}", e)
+                    }
+                }
+                connections.clear()
+                Log.d("ForwarderHost", "ForwarderHost hostDisconnectVsock fd=$vsockFd (disconnect all)")
+            } else {
+                try {
+                    val pfd = connections.remove(vsockFd)
+                    pfd?.close()
+                    Log.d("ForwarderHost", "ForwarderHost hostDisconnectVsock fd=$vsockFd (remaining = ${connections.size})")
+                } catch (e: Exception) {
+                    Log.e("ForwarderHost", "ForwarderHost hostDisconnectVsock failed", e)
+                }
+            }
+        }
+
+        companion object {
+            private const val RETRIES = 5
+            private const val RETRY_MS = 300L
+        }
     }
 }
