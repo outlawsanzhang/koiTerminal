@@ -13,7 +13,10 @@
 // limitations under the License.
 
 use anyhow::anyhow;
-use debian_aidl_interface::{
+use rsbinder::*;
+use crate::aidl;
+use crate::{binder_err};
+use {
     aidl::com::android::virtualization::debian::aidl::{
         IDebianService::{BnDebianService, IDebianService},
         IFileSystemObserverCallback::IFileSystemObserverCallback,
@@ -25,15 +28,23 @@ use debian_aidl_interface::{
         RecentFileInfo::RecentFileInfo,
         SearchFileInfo::SearchFileInfo,
     },
-    binder::{BinderFeatures, Interface, Result as BinderResult, Status, Strong},
 };
+use forwarder::stream::AsyncForwarderSession;
 use log::{debug, error, info, warn};
+// use rsbinder::rpc::RpcServer;
+use std::collections::{HashSet};
 use std::fs;
 use std::future::Future;
+use std::net::{Ipv4Addr};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
+use tokio::io::{AsyncWriteExt};
+use tokio::net::{TcpStream};
 use tokio::runtime::Runtime;
+use vsock::VsockListener;
 
 const VMADDR_PORT_ANY: u32 = u32::MAX;
 const VMADDR_CID_HOST: u32 = 2;
@@ -50,6 +61,11 @@ const SFTP_AUTH_TIMEOUT_SECS: u64 = 5;
 const DROID_UID: u32 = 1000;
 const DROID_GID: u32 = 1000;
 const DROID_HOME_DIR: &str = "/home/droid";
+
+static MANAGED_PORTS: LazyLock<Mutex<HashSet<u16>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+pub const PROTOCOL_V2: u32 = 2;
+// Files and pipes we interact with
+const NO_SETUID_ENV: &str = "KOI_NO_SETUID";
 
 /// Compares two string slices in constant time.
 ///
@@ -119,19 +135,23 @@ fn verify_sftp_token<R: std::io::Read>(reader: &mut R, expected_token: &str) -> 
 }
 
 pub struct DebianService {
-    rt: Runtime,
+    rt: Arc<Runtime>,
     url_callback_tx: tokio::sync::watch::Sender<Option<Strong<dyn IVmUrlCallback>>>,
     inotify_cancel: std::sync::Mutex<
         Option<(std::sync::Arc<std::sync::atomic::AtomicBool>, std::thread::JoinHandle<()>)>,
     >,
+    vsock_cid: u32,
+    no_setuid: bool,
 }
 
 impl Interface for DebianService {}
 
 impl DebianService {
-    pub fn new_binder() -> binder::SpIBinder {
+    pub fn new_binder() -> rsbinder::SIBinder {
         let rt = create_tokio_runtime();
         let (tx, rx) = tokio::sync::watch::channel(None);
+        let vsock_cid = vsock::get_local_cid().expect("Could not determine local CID");
+        let no_setuid = std::env::var_os(NO_SETUID_ENV).map_or(0, |v| v.len()) > 0;
 
         // Spawn url_forwarder server once at startup on the runtime
         rt.spawn(async move {
@@ -141,18 +161,64 @@ impl DebianService {
         });
 
         let service =
-            DebianService { rt, url_callback_tx: tx, inotify_cancel: std::sync::Mutex::new(None) };
+            DebianService { rt, url_callback_tx: tx, inotify_cancel: std::sync::Mutex::new(None), vsock_cid, no_setuid };
 
-        let binder = BnDebianService::new_binder(service, BinderFeatures::default());
+        let binder = BnDebianService::new_binder_with_features(service, BinderFeatures::default());
         binder.as_binder()
+    }
+
+    /// Note: if multiple processes listen on different loopback addresses on the same port,
+    /// such as one on 127.0.0.1:8080, one on 127.123.45.67:8080, and one on [::1]:8080,
+    /// it will probably cause undefined behavior on a lot of software but it is technically allowed.
+    /// 
+    /// Currently we keep upstream decision to only connect to 127.0.0.1.
+    /// If some application decides to listen only on ::1, or only on 127.x.x.x other than 127.0.0.1,
+    /// this code will not connect.
+    async fn try_tcp_connect_loopback(tcp_port: u16) -> tokio::io::Result<TcpStream> {
+        TcpStream::connect((Ipv4Addr::LOCALHOST, tcp_port)).await
+            .inspect_err(|e| error!("Cannot connect to tcp port {}:{tcp_port}: {e}", Ipv4Addr::LOCALHOST))
+    }
+
+    fn forward_port(&self, tcp_port: u16, vsock_port: u32) -> anyhow::Result<()> {
+        // Use tokio instead of assuming socat exists
+        info!("Forwarding port with tokio: TCP-CONNECT:[Ipv4Addr::LOCALHOST]:{tcp_port} <> VSOCK-LISTEN:{vsock_port}");
+        let vsock_cid = self.vsock_cid;
+        let vsock_listener = VsockListener::bind_with_cid_port(vsock_cid, vsock_port)
+            .inspect_err(|e| error!("Cannot bind vsock {vsock_cid}:{vsock_port}: {e}"))?; // listening starts here according to source code (not documented)
+        let rt = self.rt.clone();
+        self.rt.spawn(async move {
+            // accept() is blocking; spawn and move (conveniently drops to stop listening)
+            let (vsock, _) = rt.spawn_blocking(move || vsock_listener.accept()).await
+                .inspect_err(|e| error!("Cannot accept vsock connection on {vsock_cid}:{vsock_port}: {e}"))?
+                .inspect_err(|e| error!("Cannot accept vsock connection on {vsock_cid}:{vsock_port}: {e}"))?;
+            vsock.set_nonblocking(false)
+                .inspect_err(|e| error!("Cannot set vsock connection on port {vsock_port} to blocking: {e}"))?;
+            let socket = Self::try_tcp_connect_loopback(tcp_port).await?;
+            let socket = socket.into_std()
+                .inspect_err(|e| error!("Cannot convert tokio::net::TcpStream to std::net::TcpStream: {e}"))?;
+            socket.set_nonblocking(false)
+                .inspect_err(|e| error!("Cannot set tcp connection on port {tcp_port} to blocking: {e}"))?;
+            let session = AsyncForwarderSession::new(
+                socket.as_raw_fd(),
+                vsock.as_raw_fd(),
+                Some(vsock),
+                Some(socket),
+                tcp_port
+            );
+            session.run().await.map_err(|e| anyhow!("Error forwarding port {tcp_port}, {e:?}"))
+        });
+        Ok(())
     }
 }
 
-fn create_tokio_runtime() -> Runtime {
-    tokio::runtime::Builder::new_multi_thread()
+fn create_tokio_runtime() -> Arc<Runtime> {
+    Arc::new(
+        tokio::runtime::Builder::new_multi_thread()
         .enable_all()
+        .max_blocking_threads(8192) // Each socks5 connection has 2 spawn_blocking threads...
         .build()
         .expect("Failed to create tokio runtime")
+    )
 }
 
 // To workaround two Rust compiler errors:
@@ -162,19 +228,6 @@ fn force_send<F: Future + Send>(f: F) -> impl Future<Output = F::Output> + Send 
     f
 }
 
-fn forward_port(tcp_port: u16, vsock_port: u32) {
-    // Use std::process::Command which doesn't require Tokio context.
-    if let Err(e) = std::process::Command::new("socat")
-        .arg(format!("TCP:127.0.0.1:{tcp_port}"))
-        .arg(format!("VSOCK-CONNECT:2:{vsock_port}"))
-        .spawn()
-    {
-        error!(
-            "Failed to launch socatwith port forwarding mode, tcp_port={tcp_port}, vsock_port={vsock_port}, err={e:?}"
-        );
-    }
-}
-
 impl IDebianService for DebianService {
     fn setVmActivePortListener(
         &self,
@@ -182,28 +235,40 @@ impl IDebianService for DebianService {
     ) -> BinderResult<()> {
         let listener = listener.clone();
         self.rt.spawn(async move {
-            let ret =
-                force_send(forwarder_guest_launcher::monitor_active_ports(async move |ports| {
-                    let ports: Vec<ActivePort> = ports
-                        .iter()
-                        .map(|(port, comm)| ActivePort {
-                            port: *port as i32,
-                            comm: comm.to_string(),
-                        })
-                        .collect();
+            loop { // on error, resume
+                let managed_ports = match MANAGED_PORTS.lock() {
+                    Ok(managed_ports) => managed_ports.clone(),
+                    Err(_) => HashSet::new(),
+                };
+                let listener = listener.clone();
+                let ret =
+                    force_send(forwarder_guest_launcher::monitor_active_ports(async move |ports| {
+                        let ports_filtered: Vec<ActivePort> = ports
+                            .iter()
+                            .filter(|(sock, comm)|
+                                !managed_ports.contains(&sock.port()) && *comm != "linux_vm_manage" // is truncated to 16-1=15
+                            )
+                            .map(|(sock, comm)| ActivePort {
+                                port: sock.port() as i32,
+                                comm: comm.to_string(),
+                            })
+                            .collect();
 
-                    listener
-                        .reportActivePorts(&ports)
-                        .map_err(|e| anyhow!("Error in reportActivePorts(), {e:?}"))
-                }))
-                .await;
+                        info!("Updated active ports: {ports:?} -> {ports_filtered:?}");
+                        listener
+                            .reportActivePorts(&ports_filtered)
+                            .map_err(|e| anyhow!("Error in reportActivePorts(), {e:?}"))
+                    }))
+                    .await;
 
-            match ret {
-                Ok(()) => warn!("monitor_active_ports is unexpectedly returned"),
-                Err(e) => warn!(
-                    "monitor_active_ports is returned with error, e={e:?}. May be shutting down."
-                ),
-            };
+                match ret {
+                    Ok(()) => warn!("monitor_active_ports is unexpectedly returned"),
+                    Err(e) => warn!(
+                        "monitor_active_ports is returned with error, e={e:?}. May be shutting down."
+                    ),
+                };
+                tokio::time::sleep(std::time::Duration::from_millis(5000)).await;
+            }
         });
 
         Ok(())
@@ -217,20 +282,17 @@ impl IDebianService for DebianService {
         Ok(())
     }
 
+    /// Note: now guaranteed to be listening the vsock connection on return
     fn requestForwarding(&self, guest_tcp_port: i32, vsock_port: i32) -> BinderResult<()> {
         let tcp_port = guest_tcp_port
             .try_into()
             .expect("Failed to call requestForwarding(): {guest_tcp_port} out of range");
-        forward_port(tcp_port, vsock_port as u32);
-        Ok(())
+        self.forward_port(tcp_port, vsock_port as u32).map_err(binder_err("Port forwarding error"))
     }
 
-    fn requestStorageBalloon(&self, available_bytes: i64) -> BinderResult<()> {
-        let available_bytes = available_bytes.try_into().unwrap();
-        storage_balloon_agent::do_storage_ballooning(available_bytes).map_err(|e| {
-            error!("Error in storage_balloon_agent(), {e:?}");
-            Status::new_service_specific_error(-1, None)
-        })
+    fn requestStorageBalloon(&self, _available_bytes: i64) -> BinderResult<()> {
+        warn!("requestStorageBalloon not supported");
+        Err(Status::new_service_specific_error(-1, None))
     }
 
     fn updateClipboard(&self, text: &str) -> BinderResult<()> {
@@ -374,7 +436,7 @@ impl IDebianService for DebianService {
 
         debug!("startSftpServer called");
 
-        let setup = || -> Result<(&'static str, VsockListener, u32), String> {
+        let setup = || -> std::result::Result<(&'static str, VsockListener, u32), String> {
             let path = if Path::new(SFTP_SERVER_PRIMARY_PATH).exists() {
                 SFTP_SERVER_PRIMARY_PATH
             } else if Path::new(SFTP_SERVER_FALLBACK_PATH).exists() {
@@ -384,7 +446,7 @@ impl IDebianService for DebianService {
             };
 
             let listener =
-                VsockListener::bind_with_cid_port(vsock::VMADDR_CID_ANY, VMADDR_PORT_ANY)
+                VsockListener::bind_with_cid_port(self.vsock_cid, VMADDR_PORT_ANY)
                     .map_err(|e| format!("Failed to bind vsock for SFTP: {e:?}"))?;
 
             let port = listener
@@ -418,13 +480,14 @@ impl IDebianService for DebianService {
         let callback_clone = callback.clone();
 
         // Spawn accept loop in a named thread for better profiling and debugging
+        let no_setuid = self.no_setuid;
         let handle =
             std::thread::Builder::new().name("sftp-server-handler".to_string()).spawn(move || {
                 let socket = accept_authenticated_client(&listener, &sftp_token);
                 // Explicitly drop the listener now. This closes the vsock port immediately
                 // so no more connections can be initiated while sftp-server is running.
                 drop(listener);
-                run_sftp_server(socket, sftp_server_path, callback_clone);
+                run_sftp_server(socket, sftp_server_path, callback_clone, no_setuid);
             });
 
         if let Err(e) = handle {
@@ -731,6 +794,7 @@ fn run_sftp_server(
     socket: vsock::VsockStream,
     sftp_server_path: &str,
     callback: Strong<dyn ISftpServerCallback>,
+    no_setuid: bool,
 ) {
     use std::fs::File;
     use std::os::fd::{FromRawFd, IntoRawFd};
@@ -763,9 +827,11 @@ fn run_sftp_server(
     let mut cmd = Command::new(sftp_server_path);
     cmd.stdin(stdio_in).stdout(stdio_out);
 
-    // Drop privileges to droid user
-    cmd.uid(DROID_UID);
-    cmd.gid(DROID_GID);
+    // Drop privileges to droid user unless no_setuid
+    if !no_setuid {
+        cmd.uid(DROID_UID);
+        cmd.gid(DROID_GID);
+    }
 
     match cmd.spawn() {
         Ok(mut child) => {

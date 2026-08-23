@@ -26,8 +26,9 @@
 //! 3. **Storm Backlog Silent Drop**: If waiting events exceed limits, the daemon silently clears
 //!    the queue without emitting Binder calls.
 
-use debian_aidl_interface::aidl::com::android::virtualization::debian::aidl::IFileSystemObserverCallback::IFileSystemObserverCallback;
-use debian_aidl_interface::binder::Strong;
+use rsbinder::*;
+use crate::aidl;
+use aidl::com::android::virtualization::debian::aidl::IFileSystemObserverCallback::IFileSystemObserverCallback;
 use log::{error, info, warn};
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 use std::collections::{HashMap, HashSet};
