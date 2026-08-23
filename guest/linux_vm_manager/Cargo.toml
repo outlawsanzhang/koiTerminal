@@ -1,0 +1,30 @@
+[package]
+name = "linux_vm_manager"
+version = "0.1.1"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1.0.104"
+rsbinder = { version = "0.14", features = ["tokio", "async", "rpc-vsock", "android_16_plus"] }
+env_logger = "0.11.11"
+forwarder_guest_launcher = { path = "../forwarder_guest_launcher" }
+forwarder = { path = "../../libs/libforwarder" }
+inotify = "0.11.5"
+libc = "0.2.189"
+log = "0.4.33"
+nix = { version = "0.31.3", features = ["poll"] }
+shutdown_runner = { path = "../shutdown_runner" }
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "fs"] }
+vsock = "0.5.4"
+async-trait = "0.1.89"
+
+[build-dependencies]
+rsbinder-aidl = { version = "0.14", features = ["async"] }
+
+[package.metadata.deb]
+maintainer = "ferrochrome-dev@google.com"
+copyright = "2024, The Android Open Source Project"
+depends = "$auto"
+maintainer-scripts = "debian/"
+systemd-units = { }

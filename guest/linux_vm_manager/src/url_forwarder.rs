@@ -15,12 +15,13 @@
 //! URL forwarder server implementation for linux_vm_manager.
 
 use anyhow::{Context, Result};
-use debian_aidl_interface::{
+use rsbinder::*;
+use crate::aidl;
+use {
     aidl::com::android::virtualization::debian::aidl::{
         IVmUrlCallback::IVmUrlCallback,
         IVmUrlResponseCallback::{BnVmUrlResponseCallback, IVmUrlResponseCallback},
     },
-    binder::{self, BinderFeatures, Interface, Strong},
 };
 use log::{error, info};
 use std::fs::{self, Permissions};
@@ -40,7 +41,7 @@ struct VmUrlResponseCallbackImpl {
 impl Interface for VmUrlResponseCallbackImpl {}
 
 impl IVmUrlResponseCallback for VmUrlResponseCallbackImpl {
-    fn onUrlHandled(&self, opened: bool) -> binder::Result<()> {
+    fn onUrlHandled(&self, opened: bool) -> BinderResult<()> {
         if let Ok(mut guard) = self.tx.lock() {
             if let Some(tx) = guard.take() {
                 let _ = tx.send(opened);
@@ -163,7 +164,7 @@ async fn forward_url_to_host(service: Strong<dyn IVmUrlCallback>, url: &str) -> 
     let (tx, rx) = oneshot::channel();
     let callback_impl = VmUrlResponseCallbackImpl { tx: Mutex::new(Some(tx)) };
     let callback_binder =
-        BnVmUrlResponseCallback::new_binder(callback_impl, BinderFeatures::default());
+        BnVmUrlResponseCallback::new_binder(callback_impl);
 
     if let Err(e) = service.openUrl(url, &callback_binder) {
         error!("Failed to invoke openUrl on host: {:?}", e);

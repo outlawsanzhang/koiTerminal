@@ -12,41 +12,48 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use android_system_virtualizationcommon_non_microdroid::{
+use rsbinder::*;
+use crate::aidl;
+use {
     aidl::android::system::virtualizationcommon::IGuestAgent::{BnGuestAgent, IGuestAgent},
-    binder::{BinderFeatures, Interface, Result as BinderResult, Status, Strong},
+    aidl::com::android::virtualization::debian::aidl::IDebianService::{BpDebianService, IDebianService},
 };
-use log::error;
-
-use binder::SpIBinder;
-
-use debian_aidl_interface::aidl::com::android::virtualization::debian::aidl::IDebianService::{
-    BpDebianService, IDebianService,
-};
+use log::{info, error};
 
 pub struct GuestAgent {
-    debian_service: SpIBinder,
+    debian_service: SIBinder,
 }
 
 impl Interface for GuestAgent {}
 
+fn shutdown_async() -> BinderResult<()> {
+    if let Ok(true) = std::fs::exists("/tmp/linux_vm_manager/shutdown.pipe") {
+        if let Ok(()) = std::fs::write("/tmp/linux_vm_manager/shutdown.pipe", "1\n") {
+            return Ok(());
+        }
+    }
+    shutdown_runner::power_off().map_err(|e| {
+        error!("Error in power_off(), {e:?}");
+        Status::new_service_specific_error(-1, None)
+    })
+}
+
 impl GuestAgent {
-    pub fn new_binder(debian_service: SpIBinder) -> Strong<dyn IGuestAgent> {
+    pub fn new_binder(debian_service: SIBinder) -> rsbinder::SIBinder {
+        info!("Creating GuestAgent");
         let guest_agent = GuestAgent { debian_service };
-        BnGuestAgent::new_binder(guest_agent, BinderFeatures::default())
+        info!("Creating binder for GuestAgent");
+        BnGuestAgent::new_binder(guest_agent).as_binder()
     }
 }
 
 impl IGuestAgent for GuestAgent {
     fn shutdownAsync(&self) -> BinderResult<()> {
-        shutdown_runner::power_off().map_err(|e| {
-            error!("Error in power_off(), {e:?}");
-            Status::new_service_specific_error(-1, None)
-        })
+        shutdown_async()
     }
 
-    fn getAgentExtension(&self, name: &str) -> BinderResult<Option<SpIBinder>> {
-        if name == <BpDebianService as IDebianService>::get_descriptor() {
+    fn getAgentExtension(&self, name: &str) -> BinderResult<Option<SIBinder>> {
+        if name == <BpDebianService as IDebianService>::descriptor() {
             Ok(Some(self.debian_service.clone()))
         } else {
             Ok(None)
