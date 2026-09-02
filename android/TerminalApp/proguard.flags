@@ -23,6 +23,7 @@
 -keep class com.android.virtualization.koiterminal.ConfigJson$DisplayJson { <fields>; }
 -keep class com.android.virtualization.koiterminal.ConfigJson$GpuJson { <fields>; }
 -keep class com.android.virtualization.koiterminal.ConfigJson$SharedPathJson { <fields>; }
+-keep class com.android.virtualization.koiterminal.ForwarderHostSetup { <fields>; }
 -keep class com.android.virtualization.koiterminal.InstalledImage$* { <fields>; }
 
 # Prevent proguard from stripping interface information from TypeAdapter, TypeAdapterFactory,

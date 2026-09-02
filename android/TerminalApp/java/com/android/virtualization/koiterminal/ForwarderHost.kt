@@ -18,13 +18,24 @@ package com.android.virtualization.koiterminal
 import android.os.ParcelFileDescriptor
 import android.system.virtualmachine.VirtualMachine
 import android.util.Log
+import com.android.virtualization.debian.aidl.IkoiService
+
+data class ForwarderHostSetup(
+    val rcServices: IntArray = intArrayOf(),
+) {
+}
 
 object ForwarderHost {
+    // To be synced with android/forwarder_host/src/forwarder_host.rs
+    public val defaults = ForwarderHostSetup()
+
     init {
         System.loadLibrary("forwarder_host_jni")
     }
 
-    @JvmStatic external fun run(cid: Int, callback: ForwardingCallback?)
+    @JvmStatic external fun run(cid: Int, setup: ForwarderHostSetup, callback: ForwardingCallback?)
+
+    @JvmStatic external fun requestReverseConnection(vsockPort: Int)
 
     @JvmStatic external fun shutdown()
 

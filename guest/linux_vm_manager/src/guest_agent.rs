@@ -17,11 +17,13 @@ use crate::aidl;
 use {
     aidl::android::system::virtualizationcommon::IGuestAgent::{BnGuestAgent, IGuestAgent},
     aidl::com::android::virtualization::debian::aidl::IDebianService::{BpDebianService, IDebianService},
+    aidl::com::android::virtualization::debian::aidl::IkoiService::{BpIkoiService, IkoiService},
 };
 use log::{info, error};
 
 pub struct GuestAgent {
     debian_service: SIBinder,
+    koi_service: SIBinder,
 }
 
 impl Interface for GuestAgent {}
@@ -39,9 +41,9 @@ fn shutdown_async() -> BinderResult<()> {
 }
 
 impl GuestAgent {
-    pub fn new_binder(debian_service: SIBinder) -> rsbinder::SIBinder {
+    pub fn new_binder(debian_service: SIBinder, koi_service: SIBinder) -> rsbinder::SIBinder {
         info!("Creating GuestAgent");
-        let guest_agent = GuestAgent { debian_service };
+        let guest_agent = GuestAgent { debian_service, koi_service };
         info!("Creating binder for GuestAgent");
         BnGuestAgent::new_binder(guest_agent).as_binder()
     }
@@ -55,6 +57,8 @@ impl IGuestAgent for GuestAgent {
     fn getAgentExtension(&self, name: &str) -> BinderResult<Option<SIBinder>> {
         if name == <BpDebianService as IDebianService>::descriptor() {
             Ok(Some(self.debian_service.clone()))
+        } else if name == <BpIkoiService as IkoiService>::descriptor() {
+            Ok(Some(self.koi_service.clone()))
         } else {
             Ok(None)
         }
