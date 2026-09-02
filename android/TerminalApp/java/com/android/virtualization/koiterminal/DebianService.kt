@@ -26,6 +26,8 @@ import androidx.annotation.Keep
 import com.android.virtualization.debian.aidl.IDebianService
 import com.android.virtualization.debian.aidl.IFileSystemObserverCallback
 import com.android.virtualization.debian.aidl.ISftpServerCallback
+import com.android.virtualization.debian.aidl.IkoiService
+import com.android.virtualization.debian.aidl.IkoiHostCallback
 import com.android.virtualization.debian.aidl.IVmActivePortListener
 import com.android.virtualization.debian.aidl.IVmLogCallback
 import com.android.virtualization.debian.aidl.IVmUrlCallback
@@ -34,6 +36,7 @@ import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.Constants.TAG
 import com.android.virtualization.koiterminal.ForwarderHost.ForwardingCallbackImpl
+import com.android.virtualization.koiterminal.ForwarderHostSetup
 import com.android.virtualization.koiterminal.new2.core.VmUriHandler
 import com.android.virtualization.koiterminal.new2.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +51,7 @@ internal class DebianService(
     private val image: InstalledImage,
     private val vm: VirtualMachine,
     private val guestAgent: IGuestAgent,
+    private val ikoiService: IkoiService?,
     private val service: IDebianService,
 ) : DebianServiceBase {
     private val portsStateManager: PortsStateManager = PortsStateManager.getInstance(context)
@@ -57,6 +61,7 @@ internal class DebianService(
                 updateListeningPorts()
             }
         }
+    val koiService = KoiService(context, scope, image, vm, ikoiService)
     private val vmActivePortsListener = VmActivePortsListener(portsStateManager)
     private val vmUriHandler = VmUriHandler.getInstance(context)
     private val vmUrlCallback = VmUrlCallback(vmUriHandler, context.applicationContext)
@@ -69,7 +74,8 @@ internal class DebianService(
 
         scope.launch(Dispatchers.IO) {
             try {
-                ForwarderHost.run(0, ForwarderHostCallback(service, vm))
+                val setup = ForwarderHostSetup(koiService.getRcServicesAndSetupGuest())
+                ForwarderHost.run(0, setup, ForwarderHostCallback(service, vm))
             } catch (e: Exception) {
                 Log.d(TAG, "Exception from JNI", e)
             }
@@ -266,5 +272,37 @@ internal class DebianService(
                 }
                 .toIntArray()
         ForwarderHost.updateListeningPorts(ports)
+    }
+}
+
+internal class KoiService(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val image: InstalledImage,
+    private val vm: VirtualMachine,
+    private val service: IkoiService?,
+) {
+    private val callback = KoiHostCallback()
+
+    init {
+        service?.let { service ->
+            service.registerHostCallback(callback)
+        }
+    }
+
+    fun getRcServicesAndSetupGuest(): IntArray {
+        return if (service == null) {
+            intArrayOf()
+        } else {
+            val services = mutableListOf<Int>()
+            services.toIntArray()
+        }
+    }
+
+    @Keep
+    private class KoiHostCallback() : IkoiHostCallback.Stub() {
+        override fun requestReverseConnection(vsockPort: Int) {
+            ForwarderHost.requestReverseConnection(vsockPort)
+        }
     }
 }

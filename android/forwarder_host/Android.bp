@@ -13,6 +13,7 @@ rust_ffi_shared {
         "libjni_legacy",
         "liblog_rust",
         "libnix",
+        "libtokio",
         "libvmm_sys_util",
         "libvsock",
     ],

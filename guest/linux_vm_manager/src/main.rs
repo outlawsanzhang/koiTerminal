@@ -28,7 +28,7 @@ use guest_agent::GuestAgent;
 // use debian_aidl_interface::binder::Strong;
 use aidl::android::system::virtualmachineservice::IVirtualMachineService::IVirtualMachineService;
 use crate::debian_service::DebianService;
-use crate::debian_service::{PROTOCOL_V2};
+use crate::debian_service::{KoiService, PROTOCOL_V2};
 use anyhow::{Context, Result};
 use rsbinder::rpc::{RpcServer, RpcServerHandle, RpcSession, transport::VsockTransport};
 use vsock::VMADDR_CID_HOST;
@@ -105,8 +105,12 @@ fn main() -> Result<()> {
     let debian_binder = DebianService::new_binder();
     info!("DebianService::new_binder() completed");
 
+    info!("KoiService::new_binder()");
+    let koi_binder = KoiService::new_binder();
+    info!("KoiService::new_binder() completed");
+
     info!("Creating guest_agent");
-    let guest_agent = GuestAgent::new_binder(debian_binder);
+    let guest_agent = GuestAgent::new_binder(debian_binder, koi_binder);
     info!("Created guest_agent");
     let (server, _server_loop) = run_as_server(GUEST_AGENT_PORT, guest_agent);
     std::thread::spawn(move || {

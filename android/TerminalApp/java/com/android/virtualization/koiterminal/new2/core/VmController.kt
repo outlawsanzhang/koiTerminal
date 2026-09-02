@@ -36,6 +36,7 @@ import android.system.virtualmachine.VirtualMachineException
 import android.system.virtualmachine.VirtualMachineManager
 import android.util.Log
 import com.android.virtualization.debian.aidl.IDebianService
+import com.android.virtualization.debian.aidl.IkoiService
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.AndroidToVmBridge
@@ -1263,7 +1264,9 @@ private class VmCallback(private val context: Context, private val vmName: Strin
                             throw RuntimeException("getAgentExtension() shouldn't return null")
                         }
                         val debianService = IDebianService.Stub.asInterface(binder)
-                        Triple(guestAgent, debianService, vm.cid)
+                        val binderKoi = guestAgent.getAgentExtension(IkoiService.DESCRIPTOR)
+                        val ikoiService = binderKoi?.let { IkoiService.Stub.asInterface(it) }
+                        Triple(guestAgent, debianService, ikoiService)
                     }
                     .onFailure { e -> Log.w(TAG, "Failed to setup guest agent connection", e) }
 
@@ -1277,8 +1280,8 @@ private class VmCallback(private val context: Context, private val vmName: Strin
                 return@launch
             }
 
-            val (guestAgent, debianService, cid) = result.getOrThrow()
-            VmController._guestAgentController.value?.start(vm, guestAgent, debianService)
+            val (guestAgent, debianService, ikoiService) = result.getOrThrow()
+            VmController._guestAgentController.value?.start(vm, guestAgent, debianService, ikoiService)
             Log.d(TAG, "Guest agent ready")
         }
     }

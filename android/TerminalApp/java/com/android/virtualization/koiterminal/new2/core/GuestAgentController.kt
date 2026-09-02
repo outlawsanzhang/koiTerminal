@@ -24,6 +24,7 @@ import android.system.virtualmachine.VirtualMachine
 import android.util.Log
 import com.android.virtualization.debian.aidl.IDebianService
 import com.android.virtualization.debian.aidl.IFileSystemObserverCallback
+import com.android.virtualization.debian.aidl.IkoiService
 import com.android.virtualization.debian.aidl.RecentFileInfo
 import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.ClipboardController
@@ -83,6 +84,7 @@ class GuestAgentController(
     private val controlDispatcher = controlExecutor.asCoroutineDispatcher()
 
     private var debianService: DebianServiceBase? = null
+    private var ikoiService: IkoiService? = null
     private var clipboardController: ClipboardController? = null
     private val portsStateManager = PortsStateManager.getInstance(context)
 
@@ -110,7 +112,7 @@ class GuestAgentController(
             }
         }
 
-    suspend fun start(vm: VirtualMachine, guestAgent: IGuestAgent, service: IDebianService) =
+    suspend fun start(vm: VirtualMachine, guestAgent: IGuestAgent, service: IDebianService, ikoiService: IkoiService?) =
         withContext(controlDispatcher) {
             Log.d(TAG, "Starting guest agent controller with AIDL")
 
@@ -125,14 +127,17 @@ class GuestAgentController(
                 stopOnControlThread()
             }
             val serviceInstance =
-                DebianService(context, controllerScope, image, vm, guestAgent, service)
+                DebianService(context, controllerScope, image, vm, guestAgent, ikoiService, service)
             debianService = serviceInstance
+            this@GuestAgentController.ikoiService = ikoiService
 
             withContext(Dispatchers.IO) {
                 serviceInstance.startStreamingLogs("journald")
                 serviceInstance.startStreamingLogs("syslog")
                 serviceInstance.startStreamingLogs("dmesg")
-                StorageBalloonWorker.start(context, serviceInstance)
+                if (ikoiService == null || ikoiService.supportsStorageBalloon()) {
+                    StorageBalloonWorker.start(context, serviceInstance)
+                }
                 startSftpServer(serviceInstance, vm)
             }
 

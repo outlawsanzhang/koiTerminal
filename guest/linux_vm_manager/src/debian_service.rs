@@ -21,6 +21,8 @@ use {
         IDebianService::{BnDebianService, IDebianService},
         IFileSystemObserverCallback::IFileSystemObserverCallback,
         ISftpServerCallback::ISftpServerCallback,
+        IkoiService::{BnIkoiService, IkoiService, self as Ikoi},
+        IkoiHostCallback::{IkoiHostCallback},
         IVmActivePortListener::ActivePort::ActivePort,
         IVmActivePortListener::IVmActivePortListener,
         IVmLogCallback::IVmLogCallback,
@@ -32,18 +34,20 @@ use {
 use forwarder::stream::AsyncForwarderSession;
 use log::{debug, error, info, warn};
 // use rsbinder::rpc::RpcServer;
-use std::collections::{HashSet};
+use std::collections::{BTreeMap, HashSet};
+use std::collections::btree_map::Entry as BTreeMapEntry;
 use std::fs;
 use std::future::Future;
-use std::net::{Ipv4Addr};
+use std::net::{Ipv4Addr, Ipv6Addr, IpAddr};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
 use tokio::io::{AsyncWriteExt};
-use tokio::net::{TcpStream};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
+use tokio::task;
 use vsock::VsockListener;
 
 const VMADDR_PORT_ANY: u32 = u32::MAX;
@@ -845,6 +849,208 @@ fn run_sftp_server(
             error!("Failed to spawn sftp-server: {e:?}");
             let _ = callback.onSftpServerFailed(&format!("Failed to spawn sftp-server: {e:?}"));
         }
+    }
+}
+
+type SharedIkoiHostCallback = Arc<Mutex<Strong<dyn IkoiHostCallback>>>;
+pub struct KoiService {
+    rt: Arc<Runtime>,
+    vsock_cid: u32,
+    // First mutex is for registering / cloning it, second mutex is for using it
+    callback: Mutex<Option<SharedIkoiHostCallback>>,
+    registered_ports: Mutex<BTreeMap<u16, task::JoinHandle<tokio::io::Result<()>>>>,
+}
+
+impl Interface for KoiService {}
+
+pub struct TcpListeners {
+    listener_v4: Arc<TcpListener>,
+    listener_v6: Arc<TcpListener>,
+    connect_jobs: task::JoinSet<tokio::io::Result<(TcpStream, Arc<TcpListener>)>>,
+}
+
+impl TcpListeners {
+    async fn bind(port: u16) -> tokio::io::Result<TcpListeners> {
+        Ok(TcpListeners {
+            listener_v4: Arc::new(TcpListener::bind((IpAddr::V4(Ipv4Addr::LOCALHOST), port)).await
+                .inspect_err(|e| error!("Cannot listen to TCP IPv4 port {port}: {e}"))?),
+            listener_v6: Arc::new(TcpListener::bind((IpAddr::V6(Ipv6Addr::LOCALHOST), port)).await
+                .inspect_err(|e| error!("Cannot listen to TCP IPv6 port {port}: {e}"))?),
+            connect_jobs: task::JoinSet::new(),
+        })
+    }
+
+    async fn accept(&mut self) -> anyhow::Result<TcpStream> {
+        if self.connect_jobs.is_empty() {
+            let listener_v4 = self.listener_v4.clone();
+            let listener_v6 = self.listener_v6.clone();
+            self.connect_jobs.spawn(async move {
+                Ok((listener_v4.accept().await?.0, listener_v4))
+            });
+            self.connect_jobs.spawn(async move {
+                Ok((listener_v6.accept().await?.0, listener_v6))
+            });
+        }
+        match self.connect_jobs.join_next().await {
+            None => anyhow::bail!("Error joining TCP listener jobs"),
+            Some(Err(e)) => Err(anyhow::Error::new(e).context("Error joining TCP listener jobs")),
+            Some(Ok(Err(e))) => Err(anyhow::Error::new(e).context("Error accepting TCP connection")),
+            Some(Ok(Ok((socket, listener)))) => {
+                self.connect_jobs.spawn(async {
+                    Ok((listener.accept().await?.0, listener))
+                });
+                Ok(socket)
+            }
+        }
+    }
+}
+
+impl KoiService {
+    pub fn new_binder() -> rsbinder::SIBinder {
+        let rt = create_tokio_runtime();
+        let vsock_cid = vsock::get_local_cid().expect("Could not determine local CID");
+        let service = KoiService {
+            rt,
+            vsock_cid,
+            callback: Mutex::new(None),
+            registered_ports: Mutex::new(BTreeMap::new()),
+        };
+
+        let binder = BnIkoiService::new_binder(service);
+        binder.as_binder()
+    }
+
+    // Must not be called in task::spawn() threads
+    async fn reverse_connect_once_blocking(
+        listeners: &mut TcpListeners,
+        vlistener: &VsockListener,
+        port: u16,
+        callback: SharedIkoiHostCallback,
+    ) -> anyhow::Result<AsyncForwarderSession> {
+        let mut socket = listeners.accept().await
+            .inspect_err(|e| error!("Cannot accept connection to TCP port {port}: {e}"))?;
+        Self::request_reverse_connection_blocking(callback, port.into())
+            .inspect_err(|e| error!("Cannot request vsock connection on port {port} from host: {e}"))?;
+        let vsock_connection = vlistener.accept();
+        if let Err(e) = vsock_connection {
+            error!("Cannot request vsock connection on port {port} from host: {e}");
+            socket.shutdown().await
+                .inspect_err(|e| error!("Cannot shutdown connection on TCP port {port}: {e}")).ok();
+            return Err(anyhow!(e));
+        }
+        let (vsock, _) = vsock_connection.unwrap();
+        vsock.set_nonblocking(false)
+            .inspect_err(|e| error!("Cannot set vsock connection on port {port} to blocking: {e}"))?;
+        let socket = socket.into_std()
+            .inspect_err(|e| error!("Cannot convert tokio::net::TcpStream to std::net::TcpStream: {e}"))?;
+        socket.set_nonblocking(false)
+            .inspect_err(|e| error!("Cannot set tcp connection on port {port} to blocking: {e}"))?;
+        Ok(AsyncForwarderSession::new(
+            socket.as_raw_fd(),
+            vsock.as_raw_fd(),
+            Some(vsock),
+            Some(socket),
+            port
+        ))
+    }
+
+    // Must not be called in task::spawn() threads
+    async fn run_reverse_connection_listener_blocking(
+        vsock_cid: u32, port: u16, callback: SharedIkoiHostCallback,
+    ) -> tokio::io::Result<()> {
+        let mut listeners = TcpListeners::bind(port).await?;
+        let vlistener = VsockListener::bind_with_cid_port(vsock_cid, port.into())
+            .inspect_err(|e| error!("Cannot listen to vsock port {vsock_cid}:{port}: {e}"))?;
+        loop {
+            if let Ok(session) = Self::reverse_connect_once_blocking(
+                &mut listeners, &vlistener, port, callback.clone()
+            ).await {
+                task::spawn(session.run());
+            }
+        }
+    }
+
+    fn get_callback_arc(&self) -> anyhow::Result<Arc<Mutex<Strong<dyn IkoiHostCallback>>>> {
+        match self.callback.lock() {
+            Ok(callback) => match *callback {
+                Some(ref callback) => Ok(callback.clone()),
+                None => Err(anyhow!("koiService callback not yet registered")),
+            },
+            Err(e) => Err(anyhow!("koiService callback usage mutex lock failed: {e}")),
+        }
+    }
+
+    fn register_reverse_connection_port(&self, vsock_port: u16) -> BinderResult<()> {
+        let callback = self.get_callback_arc().map_err(|e| {
+            error!("Failed to obtain koiService callback: {e}");
+            Status::new_service_specific_error(-1, None)
+        })?;
+        let mut registered_ports = self.registered_ports.lock().map_err(|e| {
+            error!("Failed to lock mutex registered_ports: {e}");
+            Status::new_service_specific_error(-1, None)
+        })?;
+        let mut managed_ports = MANAGED_PORTS.lock().map_err(|e| {
+            error!("Failed to lock mutex MANAGED_PORTS: {e}");
+            Status::new_service_specific_error(-1, None)
+        })?;
+        if let BTreeMapEntry::Vacant(o) = registered_ports.entry(vsock_port) {
+            if !managed_ports.contains(&vsock_port) {
+                managed_ports.insert(vsock_port);
+                let vsock_cid = self.vsock_cid;
+                o.insert(self.rt.spawn_blocking(move || tokio::runtime::Handle::current().block_on(
+                    Self::run_reverse_connection_listener_blocking(vsock_cid, vsock_port, callback)
+                )));
+                return Ok(())
+            }
+        }
+        error!("Reverse connection port {vsock_port} already occupied");
+        Err(Status::new_service_specific_error(-1, None))
+    }
+
+    fn request_reverse_connection_blocking(
+        callback: SharedIkoiHostCallback,
+        vsock_port: i32
+    ) -> BinderResult<()> {
+        match callback.lock() {
+            Ok(callback) => {
+                callback.requestReverseConnection(vsock_port)?;
+                Ok(())
+            },
+            Err(e) => {
+                error!("koiService callback usage mutex lock failed: {e}");
+                Err(Status::new_service_specific_error(-1, None))
+            },
+        }
+    }
+}
+
+impl IkoiService for KoiService {
+    fn registerHostCallback(
+        &self,
+        callback: &Strong<dyn IkoiHostCallback>,
+    ) -> BinderResult<()> {
+        info!("koiService: attaching host callback");
+        match self.callback.lock() {
+            Ok(mut callback_option) => {
+                *callback_option = Some(Arc::new(Mutex::new(callback.clone())));
+                Ok(())
+            },
+            Err(e) => {
+                error!("koiService callback assignment mutex lock failed: {e}");
+                Err(Status::new_service_specific_error(-1, None))
+            }
+        }
+    }
+
+    fn openReverseConnectedPort(&self, vsock_port: i32) -> BinderResult<()> {
+        #[allow(overflowing_literals)]
+        let port = vsock_port as u16;
+        info!("koiService: registering reverse-connected port {vsock_port} (port {port})");
+        self.register_reverse_connection_port(port)
+    }
+
+    fn supportsStorageBalloon(&self) -> BinderResult<bool> {
+        Ok(false)
     }
 }
 

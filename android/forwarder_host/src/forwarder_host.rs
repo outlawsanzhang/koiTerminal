@@ -49,9 +49,16 @@ static UPDATE_EVT: LazyLock<EventFd> = LazyLock::new(|| {
 static UPDATE_QUEUE: LazyLock<Arc<Mutex<VecDeque<u16>>>> =
     LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
+static REVCONN_EVT: LazyLock<EventFd> = LazyLock::new(|| {
+    EventFd::from_flags(EfdFlags::EFD_SEMAPHORE).expect("Could not create reverse-connect eventfd")
+});
+
 static DISCONN_EVT: LazyLock<EventFd> = LazyLock::new(|| {
     EventFd::from_flags(EfdFlags::EFD_SEMAPHORE).expect("Could not create disconnect eventfd")
 });
+
+static REVCONN_QUEUE: LazyLock<Arc<Mutex<VecDeque<i32>>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
 static DISCONN_QUEUE: LazyLock<Arc<Mutex<VecDeque<RawFd>>>> =
     LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
@@ -62,11 +69,13 @@ enum Error {
     JNI(jni::errors::Error),
     LaunchForwarderGuest(jni::errors::Error),
     NoListenerForPort(u16),
+    NoRcServiceForPort(i32),
     NoSessionForTag(SessionTag),
     PollContextAdd(vmm_sys_util::errno::Error),
     PollContextDelete(vmm_sys_util::errno::Error),
     PollContextNew(vmm_sys_util::errno::Error),
     PollWait(vmm_sys_util::errno::Error),
+    RcsEventRead(nix::Error),
     ShutdownRequested,
     TcpAccept(io::Error),
     TcpListenerPort(io::Error),
@@ -90,11 +99,13 @@ impl fmt::Display for Error {
             },
             LaunchForwarderGuest(e) => write!(f, "failed to launch forwarder_guest {e}"),
             NoListenerForPort(port) => write!(f, "could not find listener for port: {port}"),
+            NoRcServiceForPort(port) => write!(f, "could not find reverse-connected service for vsock port: {port:x}"),
             NoSessionForTag(tag) => write!(f, "could not find session for tag: {tag:x}"),
             PollContextAdd(e) => write!(f, "failed to add fd to poll context: {e}"),
             PollContextDelete(e) => write!(f, "failed to delete fd from poll context: {e}"),
             PollContextNew(e) => write!(f, "failed to create poll context: {e}"),
             PollWait(e) => write!(f, "failed to wait for poll: {e}"),
+            RcsEventRead(e) => write!(f, "failed to read reverse-connected service eventfd: {e}"),
             ShutdownRequested => write!(f, "shutdown requested during forwarder session creation"),
             TcpAccept(e) => write!(f, "failed to accept tcp: {e}"),
             TcpListenerPort(e) => {
@@ -122,6 +133,7 @@ type SessionTag = u32;
 enum Token {
     Shutdown,
     UpdatePorts,
+    ReverseConnect,
     VsockDisconnect,
     Ipv4Listener(u16),
     Ipv6Listener(u16),
@@ -140,6 +152,14 @@ struct PortListeners {
 enum SocketFamily {
     Ipv4,
     Ipv6,
+}
+
+/// ReverseConnectedService gets connections from vsock
+trait ReverseConnectedService {
+    /// Returns vsock port
+    fn get_vsock_port(&self) -> i32;
+    /// Can return a session to run, or just read from it directly. Is responsible for closing fd via DISCONN_*.
+    fn on_new_connection(&mut self, fd: RawFd) -> Result<Option<ForwarderSession>>;
 }
 
 struct JNIHandler {
@@ -212,6 +232,7 @@ impl JNIHandler {
 struct ForwarderSessions {
     listening_ports: BTreeMap<u16, PortListeners>,
     tcp4_forwarders: HashMap<SessionTag, ForwarderSession>,
+    reverse_connected_services: BTreeMap<i32, Mutex<Box<dyn ReverseConnectedService + 'static>>>,
     cid: u32,
     jni_h: Arc<Mutex<JNIHandler>>,
     rt: Arc<Runtime>,
@@ -219,10 +240,13 @@ struct ForwarderSessions {
 
 impl ForwarderSessions {
     /// Creates a new instance of ForwarderSessions.
-    fn new<'a>(cid: i32, jni_env: JNIEnv<'a>, jni_cb: JObject<'a>) -> Result<Self> {
-        Ok(ForwarderSessions {
+    fn new<'a>(cid: i32, mut jni_env: JNIEnv<'a>, setup: JObject, jni_cb: JObject<'a>) -> Result<Self> {
+        let setup = ForwarderHostSetup::from_java(&mut jni_env, setup)
+            .map_err(|e| { error!("Cannot parse ForwarderHostSetup: {e}"); Error::JNI(e) })?;
+        let mut session = ForwarderSessions {
             listening_ports: BTreeMap::new(),
             tcp4_forwarders: HashMap::new(),
+            reverse_connected_services: BTreeMap::new(),
             cid: cid as u32,
             jni_h: Arc::new(Mutex::new(JNIHandler {
                 vm: jni_env.get_java_vm().map_err(Error::JNI)?,
@@ -234,7 +258,13 @@ impl ForwarderSessions {
                     .build()
                     .expect("Failed to create tokio runtime")
             ),
-        })
+        };
+        debug!("ForwarderSessions: received ForwarderHostSetup from Kotlin = {setup:?}");
+        Ok(session)
+    }
+
+    fn include_reverse_connected_service(&mut self, service: Box<dyn ReverseConnectedService>) {
+        self.reverse_connected_services.insert(service.get_vsock_port(), Mutex::new(service));
     }
 
     /// Adds or removes listeners based on the latest listening ports from the D-Bus thread.
@@ -292,6 +322,38 @@ impl ForwarderSessions {
 
         // Consume the eventfd.
         UPDATE_EVT.read().map_err(Error::UpdateEventRead)?;
+
+        Ok(())
+    }
+
+    /// Connects to vsock and hand over to reverse-connected services
+    fn process_reverse_connect_queue(&mut self, poll_ctx: &PollContext<Token>) -> Result<()> {
+        // Unwrap of LockResult is customary.
+        let mut reverse_connect_queue = REVCONN_QUEUE.lock().unwrap();
+
+        // Forward connections one by one
+        while let Some(port) = reverse_connect_queue.pop_front() {
+            let fd: RawFd;
+            let connection = {
+                let jni_h = self.jni_h.clone();
+                let service = self.reverse_connected_services.get_mut(&port).ok_or(Error::NoRcServiceForPort(port))?
+                    .get_mut().map_err(|_| Error::NoRcServiceForPort(port))?;
+                fd = jni_h.lock().unwrap().hostConnectVsock(port)?;
+                service.on_new_connection(fd)
+            };
+            match connection {
+                Err(e) => {
+                    error!("Reverse-connected service error on accepting new connection: {e}");
+                    self.jni_h.lock().unwrap().hostDisconnectVsock(fd).ok();
+                    return Err(e);
+                },
+                Ok(None) => {},
+                Ok(Some(forwarder_session)) => { self.include_session(poll_ctx, forwarder_session, port)?; },
+            }
+        }
+
+        // Consume the eventfd.
+        REVCONN_EVT.read().map_err(Error::RcsEventRead)?;
 
         Ok(())
     }
@@ -407,6 +469,7 @@ impl ForwarderSessions {
     fn run(mut self) -> Result<()> {
         let poll_ctx: PollContext<Token> = PollContext::new().map_err(Error::PollContextNew)?;
         poll_ctx.add(&*UPDATE_EVT, Token::UpdatePorts).map_err(Error::PollContextAdd)?;
+        poll_ctx.add(&*REVCONN_EVT, Token::ReverseConnect).map_err(Error::PollContextAdd)?;
         poll_ctx.add(&*DISCONN_EVT, Token::VsockDisconnect).map_err(Error::PollContextAdd)?;
         poll_ctx.add(&*SHUTDOWN_EVT, Token::Shutdown).map_err(Error::PollContextAdd)?;
 
@@ -416,6 +479,11 @@ impl ForwarderSessions {
             for event in events.iter_readable() {
                 match event.token() {
                     Token::Shutdown => {
+                        self.reverse_connected_services.clear();
+                        match Arc::into_inner(self.rt) {
+                            Some(rt) => { rt.shutdown_timeout(std::time::Duration::from_millis(500)); },
+                            None => { error!("ForwarderSession shutdown dirty: tokio runtime still possessed elsewhere"); },
+                        }
                         let mut jni_h = self.jni_h.lock().unwrap();
                         jni_h.hostDisconnectVsock(-1) // disconnect all
                             .inspect_err(|e| error!("ForwarderSession shutdown dirty, closing vsock error: {e}")).ok();
@@ -424,6 +492,11 @@ impl ForwarderSessions {
                     Token::UpdatePorts => {
                         if let Err(e) = self.process_update_queue(&poll_ctx) {
                             error!("error updating listening ports: {e}");
+                        }
+                    }
+                    Token::ReverseConnect => {
+                        if let Err(e) = self.process_reverse_connect_queue(&poll_ctx) {
+                            error!("error processing reverse-connecting vsock queue: {e}");
                         }
                     }
                     Token::VsockDisconnect => {
@@ -513,9 +586,49 @@ fn spawn_forwarder_session(
     Ok(())
 }
 
-fn run_forwarder_host(cid: i32, jni_env: JNIEnv, jni_cb: JObject) -> Result<()> {
+#[allow(non_snake_case)]
+#[derive(Debug)]
+struct ForwarderHostSetup {
+    rcServices: Vec<i32>,
+}
+
+impl ForwarderHostSetup {
+    fn get_field<'a, 'b>(jni_env: &mut JNIEnv<'a>, obj: &JObject<'b>, field: &str, ty: &str) -> result::Result<JValueOwned<'a>, jni::errors::Error> {
+        jni_env.get_field(obj, field, ty).inspect_err(|e| error!("failed to get field {field}: {e}"))
+    }
+
+    fn get_field_int_array(jni_env: &mut JNIEnv, obj: &JObject, field: &str) -> result::Result<Vec<i32>, jni::errors::Error> {
+        let array = Self::get_field(jni_env, obj, field, "[I")?
+            .l().inspect_err(|e| error!("failed to cast JValueOwned -> JObject: {e}"))?;
+        let int_array = JIntArray::from(array);
+        let len = jni_env
+            .get_array_length(&int_array)
+            .inspect_err(|e| error!("failed to get array length: {e}"))?;
+        let mut values = vec![0i32; len as usize];
+        jni_env
+            .get_int_array_region(&int_array, 0, &mut values)
+            .inspect_err(|e| error!("failed to copy IntArray contents: {e}"))?;
+        Ok(values)
+    }
+
+    fn get_field_int(jni_env: &mut JNIEnv, obj: &JObject, field: &str) -> result::Result<i32, jni::errors::Error> {
+        Self::get_field(jni_env, obj, field, "I")?.i().inspect_err(|e| error!("failed to cast field {field} as int: {e}"))
+    }
+
+    fn get_field_bool(jni_env: &mut JNIEnv, obj: &JObject, field: &str) -> result::Result<bool, jni::errors::Error> {
+        Self::get_field(jni_env, obj, field, "Z")?.z().inspect_err(|e| error!("failed to cast field {field} as int: {e}"))
+    }
+
+    fn from_java(jni_env: &mut JNIEnv, setup: JObject) -> result::Result<ForwarderHostSetup, jni::errors::Error> {
+        Ok(ForwarderHostSetup {
+            rcServices: Self::get_field_int_array(jni_env, &setup, "rcServices")?,
+        })
+    }
+}
+
+fn run_forwarder_host(cid: i32, jni_env: JNIEnv, setup: JObject, jni_cb: JObject) -> Result<()> {
     debug!("Starting forwarder_host");
-    let mut sessions = ForwarderSessions::new(cid, jni_env, jni_cb)?;
+    let sessions = ForwarderSessions::new(cid, jni_env, setup, jni_cb)?;
     sessions.run()
 }
 
@@ -525,6 +638,7 @@ pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_run(
     env: JNIEnv,
     _clazz: JClass,
     cid: jint,
+    setup: JObject,
     callback: JObject,
 ) {
     android_logger::init_once(
@@ -536,7 +650,7 @@ pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_run(
     SHUTDOWN_EVT.write(1).expect("Failed to write shutdown event FD");
     SHUTDOWN_EVT.read().expect("Failed to consume shutdown event FD");
 
-    match run_forwarder_host(cid, env, callback) {
+    match run_forwarder_host(cid, env, setup, callback) {
         Ok(_) => {
             info!("forwarder_host is terminated");
         }
@@ -573,3 +687,17 @@ pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_upda
     }
     UPDATE_EVT.write(1).expect("failed to write update eventfd");
 }
+
+/// JNI function for request connection from reverse-connected services.
+/// fun requestReverseConnection(vsockPort: Int)
+#[no_mangle]
+pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_requestReverseConnection(
+    _env: JNIEnv,
+    _clazz: JClass,
+    vsock_port: jint,
+) {
+    let mut revconn_queue = REVCONN_QUEUE.lock().unwrap();
+    revconn_queue.push_back(vsock_port);
+    REVCONN_EVT.write(1).expect("failed to write reverse-connect eventfd");
+}
+
