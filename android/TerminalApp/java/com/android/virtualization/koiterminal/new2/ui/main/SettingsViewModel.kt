@@ -52,6 +52,13 @@ enum class DisplayResolution(val scale: Float) {
     QUARTER(0.25f),
 }
 
+enum class NetworkConnection() {
+    NONE,
+    FULL,
+    MANAGED_SOCKS5,
+    DELEGATE_SOCKS5,
+}
+
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val sharedPref = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val defaultResolution =
@@ -119,6 +126,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _errorEvent = MutableSharedFlow<String>()
     val errorEvent: SharedFlow<String> = _errorEvent.asSharedFlow()
 
+    private val _networkConnection = MutableStateFlow(networkConnectionPref(sharedPref).name)
+    val networkConnection: StateFlow<NetworkConnection> =
+        _networkConnection
+            .map { NetworkConnection.valueOf(it) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), NetworkConnection.FULL)
+    private val _socks5Delegate = MutableStateFlow(socks5DelegatePref(sharedPref))
+    val socks5Delegate: StateFlow<Int> = _socks5Delegate.asStateFlow()
+    private val _socks5LoopbackOk = MutableStateFlow(socks5LoopbackOkPref(sharedPref))
+    val socks5LoopbackOk: StateFlow<Boolean> = _socks5LoopbackOk.asStateFlow()
+
     private val sharedPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             KEY_MEMORY_MIB -> {
@@ -156,6 +173,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             }
             KEY_FONT_FAMILY -> {
                 _fontFamily.value = sharedPref.getString(KEY_FONT_FAMILY, DEFAULT_FONT_FAMILY)!!
+            }
+            KEY_NETWORK_CONNECTION -> {
+                _networkConnection.value = networkConnectionPref(sharedPref).name
+            }
+            KEY_SOCKS5_DELEGATE -> {
+                _socks5Delegate.value = socks5DelegatePref(sharedPref)
+            }
+            KEY_SOCKS5_LOOPBACK_OK -> {
+                _socks5LoopbackOk.value = socks5LoopbackOkPref(sharedPref)
             }
         }
     }
@@ -287,6 +313,27 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 setWaylandBridgeEnabled(false)
             }
             _showRebootDialog.value = true
+        }
+    }
+
+    fun setNetworkConnection(connection: NetworkConnection) {
+        if (connection.name != _networkConnection.value) {
+            sharedPref.edit().putString(KEY_NETWORK_CONNECTION, connection.name).apply()
+            _networkConnection.value = connection.name
+        }
+    }
+
+    fun setSocks5Delegate(port: Int) {
+        if (port != _socks5Delegate.value && port > 0 && port <= 65535) {
+            sharedPref.edit().putInt(KEY_SOCKS5_DELEGATE, port).apply()
+            _socks5Delegate.value = port
+        }
+    }
+
+    fun setSocks5LoopbackOk(ok: Boolean) {
+        if (ok != _socks5LoopbackOk.value) {
+            sharedPref.edit().putBoolean(KEY_SOCKS5_LOOPBACK_OK, ok).apply()
+            _socks5LoopbackOk.value = ok
         }
     }
 
@@ -502,6 +549,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         internal const val KEY_USERSPACE_NETWORK = "userspace_network"
         internal const val KEY_USB_PASSTHROUGH = "usb_passthrough"
         internal const val KEY_FONT_FAMILY = "font_family"
+        internal const val KEY_NETWORK_CONNECTION = "network_connection"
+        internal const val KEY_SOCKS5_DELEGATE = "socks5_delegate"
+        internal const val KEY_SOCKS5_LOOPBACK_OK = "socks5_loopback_ok"
         // Ensure that guest is bootable, 1G should be reasonable
         const val MIN_MEMORY_MIB = 1024
         const val DEFAULT_CONSOLE_TYPE = "ttyd"
@@ -511,6 +561,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val MAX_FONT_SIZE = 50
         const val DEFAULT_FONT_FAMILY = "monospace"
         const val MAX_FONT_FILE_SIZE_BYTES = 15 * 1024 * 1024
+        const val DEFAULT_SOCKS5_DELEGATED = 9050 // Orbot
 
         fun calculateDefaultMemoryMiB(context: Context): Int {
             val activityManager =
@@ -523,5 +574,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 MIN_MEMORY_MIB,
             )
         }
+
+        fun networkConnectionPref(sharedPref: SharedPreferences): NetworkConnection = NetworkConnection.valueOf(sharedPref.getString(KEY_NETWORK_CONNECTION, NetworkConnection.FULL.name)!!)
+        fun socks5DelegatePref(sharedPref: SharedPreferences) = sharedPref.getInt(KEY_SOCKS5_DELEGATE, DEFAULT_SOCKS5_DELEGATED)
+        fun socks5LoopbackOkPref(sharedPref: SharedPreferences) = sharedPref.getBoolean(KEY_SOCKS5_LOOPBACK_OK, false)
     }
 }

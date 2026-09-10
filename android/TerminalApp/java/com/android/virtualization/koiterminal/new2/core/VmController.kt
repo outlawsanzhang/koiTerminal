@@ -52,6 +52,7 @@ import com.android.virtualization.koiterminal.NoLogger
 import com.android.virtualization.koiterminal.ConsoleIOManager
 import com.android.virtualization.koiterminal.R
 import com.android.virtualization.koiterminal.SftpClient
+import com.android.virtualization.koiterminal.new2.ui.main.NetworkConnection
 import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
 import com.android.virtualization.koiterminal.new2.ui.main.TerminalViewModel
 import com.android.virtualization.koiterminal.new2.util.LoggingMutableStateFlow
@@ -427,6 +428,14 @@ object VmController {
                     sharedPref.edit().putInt(SettingsViewModel.KEY_MEMORY_MIB, memoryMib).apply()
                 }
                 configBuilder.setMemoryBytes(memoryMib.toLong() * 1024 * 1024)
+
+                // Network specified in settings, but if VM config denies it, we treat it as denied
+                if (customImageConfigBuilder.build().useNetwork()) {
+                    val network: NetworkConnection = SettingsViewModel.networkConnectionPref(sharedPref)
+                    if (network != NetworkConnection.FULL) {
+                        customImageConfigBuilder.useNetwork(false)
+                    }
+                }
 
                 if (customConfigPath == null) {
                     if (waylandBridgeEnabled) {
