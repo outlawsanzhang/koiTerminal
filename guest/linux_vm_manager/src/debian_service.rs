@@ -70,6 +70,7 @@ static MANAGED_PORTS: LazyLock<Mutex<HashSet<u16>>> = LazyLock::new(|| Mutex::ne
 pub const PROTOCOL_V2: u32 = 2;
 // Files and pipes we interact with
 const NO_SETUID_ENV: &str = "KOI_NO_SETUID";
+static SOCKS5_TRIGGER: &str = "/run/linux_vm_manager/socks5.trigger";
 
 /// Compares two string slices in constant time.
 ///
@@ -1022,6 +1023,12 @@ impl KoiService {
             },
         }
     }
+
+    fn set_socks5_trigger() {
+        std::fs::File::create(SOCKS5_TRIGGER)
+            .map_err(|e| error!("Failed to create socks5.trigger: {e:?}")).ok();
+    }
+
 }
 
 impl IkoiService for KoiService {
@@ -1045,6 +1052,9 @@ impl IkoiService for KoiService {
     fn openReverseConnectedPort(&self, vsock_port: i32) -> BinderResult<()> {
         #[allow(overflowing_literals)]
         let port = vsock_port as u16;
+        if port == Ikoi::SOCKS5_PORT as u16 {
+            Self::set_socks5_trigger();
+        }
         info!("koiService: registering reverse-connected port {vsock_port} (port {port})");
         self.register_reverse_connection_port(port)
     }

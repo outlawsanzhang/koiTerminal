@@ -9,6 +9,7 @@ rust_ffi_shared {
     srcs: ["src/forwarder_host.rs"],
     rustlibs: [
         "libandroid_logger",
+        "libfast_socks5",
         "libforwarder",
         "libjni_legacy",
         "liblog_rust",
