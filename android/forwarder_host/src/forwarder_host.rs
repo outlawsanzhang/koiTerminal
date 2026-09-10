@@ -22,15 +22,20 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::error::Error as stdError;
 use std::fmt;
 use std::io;
-use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, ToSocketAddrs};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::result;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use android_logger::{Config, FilterBuilder};
+use fast_socks5::{
+    server::{DnsResolveHelper as _, ErrorContext, Socks5ServerProtocol, SocksServerError, states}, // , run_udp_proxy
+    util::{stream::{ConnectError, tcp_connect_with_timeout}, target_addr::TargetAddr},
+    ReplyError, Result as SocksResult, Socks5Command, // , SocksError
+};
 use forwarder::forwarder::ForwarderSession;
 use forwarder::stream::{AsyncBorrowedFdStream};
-use jni::objects::{GlobalRef, JClass, JIntArray, JObject, JValue};
+use jni::objects::{GlobalRef, JClass, JIntArray, JObject, JValue, JValueOwned};
 use jni::sys::jint;
 use jni::{JNIEnv, JavaVM};
 use log::{LevelFilter, debug, error, info, warn};
@@ -162,6 +167,212 @@ trait ReverseConnectedService {
     fn on_new_connection(&mut self, fd: RawFd) -> Result<Option<ForwarderSession>>;
 }
 
+struct RcSocks5Proxy {
+    vsock_port: i32,
+    setup: Arc<Socks5Setup>,
+    rt: Arc<Runtime>,
+}
+
+macro_rules! try_notify {
+    ($proto:expr, $e:expr) => {
+        match $e {
+            Ok(res) => res,
+            Err(err) => {
+                if let Err(rep_err) = $proto.reply_error(&err.to_reply_error()).await {
+                    error!(
+                        "extra error while reporting an error to the client: {}",
+                        rep_err
+                    );
+                }
+                return Err(err.into());
+            }
+        }
+    };
+}
+
+/// An attempt to find out what are private addresses.
+/// This differs from the ACCESS_LOCAL_NETWORK permission, so should be handled by Android instead.
+#[allow(dead_code)]
+fn is_global_ip(ip: &IpAddr, allow_protocols: bool) -> bool {
+    // See Ipv4Addr::is_global() and Ipv6Addr::is_global()
+    // allow_protocols: whether uncommon protocol-specific addresses are allowed; specify false to be safer
+    if ip.is_unspecified() || ip.is_loopback() {
+        return false;
+    }
+    match ip {
+        IpAddr::V4(ip) => {
+            if ip.is_private() || ip.is_link_local() || ip.is_documentation() || ip.is_broadcast() {
+                return false;
+            }
+            match ip.octets() {
+                [0, _, _, _] => false, // "this network"
+                [100, 64..=127, _, _] => false, // is_shared
+                [192, 0, 0, d] => (d == 9 || d == 10) && allow_protocols, // reserved, except .9 and .10
+                [198, 18..=19, _, _] => false, // is_benchmarking
+                [240..=255, _, _, _] => false, // is_reserved
+                _ => true,
+            }
+        },
+        IpAddr::V6(ip) => {
+            if ip.is_unique_local() || ip.is_unicast_link_local() {
+                return false;
+            }
+            match ip.segments() {
+                [0, 0, 0, 0, 0, 0xffff, ..] => false, // IPv4-mapped Address
+                [0x64, 0xff9b, 1, ..] => false, // IPv4-IPv6 Translat.
+                [0x100, 0, 0, 0, ..] => false, // Discard-Only Address Block
+                // It seems that VPN leakage is attributed to multicast, so anycast is fine for now.
+                // It does sound like anycast should be routed to the other side of the VPN tunnel.
+                // I sure hope Android does not decide to route any of these outside the VPN.
+                [0x2001, 1, 0, 0, 0, 0, 0, 1..=2] => allow_protocols, // PCP Anycast, TURN Anycast
+                [0x2001, 3, ..] => allow_protocols, // AMT public relay anycast
+                [0x2001, 4, 0x112, ..] => allow_protocols, // AS112-v6 (DNS sinks)
+                [0x2001, 0x20..=0x3f, ..] => allow_protocols, // ORCHIDv2; Drone Remote ID Protocol Entity Tags
+                [0x2001, ..] => false, // IETF Protocol Assignments, all others, including is_benchmarking and part of is_documentation
+                [0x2002, ..] => false, // 6to4
+                [0x3fff, 0..=0x0fff, ..] => false, // is_documentation
+                [0x5f00, ..] => false, // Segment Routing (SRv6) SIDs
+                _ => true,
+            }
+        },
+    }
+}
+
+impl RcSocks5Proxy {
+    fn new(vsock_port: i32, setup: Arc<Socks5Setup>, rt: Arc<Runtime>) -> Self {
+        Self {
+            vsock_port,
+            setup,
+            rt,
+        }
+    }
+
+    /// Handle the connect command by running a TCP proxy until the connection is done.
+    async fn run_tcp_proxy(
+        proto: Socks5ServerProtocol<AsyncBorrowedFdStream, states::CommandRead>,
+        addr: &TargetAddr,
+        setup: Arc<Socks5Setup>,
+        nodelay: bool,
+    ) -> result::Result<(), SocksServerError> {
+        let addr = try_notify!(
+            proto,
+            addr.to_socket_addrs()
+                .err_when("converting to socket addr")
+                .and_then(|mut addrs| addrs.next().ok_or(SocksServerError::Bug("no socket addrs")))
+                .and_then(|addr|
+                    // Check if address is allowed
+                    if setup.allows_address(&addr.ip()) { Ok(addr) }
+                    else { Err(SocksServerError::ConnectError(ConnectError::ConnectionReset(io::Error::from_raw_os_error(103)))) } // libc::ECONNABORTED = 103, libc::ECONNRESET = 104
+                )
+        );
+
+        // TCP connect with timeout, to avoid memory leak for connection that takes forever
+        let mut outbound = match tcp_connect_with_timeout(addr, setup.timeout).await {
+            Ok(stream) => stream,
+            Err(err) => {
+                proto.reply_error(&err.to_reply_error()).await?;
+                return Err(err.into());
+            }
+        };
+
+        // Disable Nagle's algorithm if config specifies to do so.
+        try_notify!(
+            proto,
+            outbound.set_nodelay(nodelay).err_when("setting nodelay")
+        );
+
+        debug!("Socks5 connected to remote destination");
+
+        let mut inner = proto
+            .reply_success(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 0))
+            .await?;
+
+        match tokio::io::copy_bidirectional(&mut inner, &mut outbound).await {
+            Ok(res) => debug!("transfer closed ({}, {})", res.0, res.1),
+            Err(err) => error!("transfer error: {:?}", err),
+        };
+        Ok(())
+    }
+
+    async fn run_new_connection(stream: AsyncBorrowedFdStream, setup: Arc<Socks5Setup>) -> SocksResult<()> {
+        // Authentication not needed since there is no exposed port. All connection via vsock as file descriptors
+        let (proto, cmd, target_addr) = Socks5ServerProtocol::accept_no_auth(stream)
+            .await.inspect_err(|e| error!("fast-socks5 new connection accept error: {e}"))?
+            .read_command().await.inspect_err(|e| error!("fast-socks5 new connection read command error: {e}"))?
+            .resolve_dns().await.inspect_err(|e| error!("fast-socks5 new connection dns error: {e}"))?;
+        match cmd {
+            Socks5Command::TCPConnect => {
+                Self::run_tcp_proxy(proto, &target_addr, setup, true).await.inspect_err(|e| error!("fast-socks5 connection running error: {e}"))?;
+            }
+            Socks5Command::UDPAssociate => {
+                // // TODO: UDP requires a jni_cb member function like
+                // // "onUdpBindForwardingRequestReceived",
+                // // "()I",
+                // // and let guest decide the udp/vsock port to use.
+                // // Guest will need to listen on the udp port and forward it to the vsock port,
+                // // and host will need to pass that somehow to a very custom version of run_udp_proxy.
+                // // Will implement later.
+                // run_udp_proxy_vsock_version(proto, &target_addr, None, "127.0.0.1", None).await?;
+                if setup.udp {
+                    error!("UDP enabled, but not implemented");
+                }
+                proto.reply_error(&ReplyError::CommandNotSupported).await.inspect_err(|e| error!("fast-socks5 new connection reply_error error: {e}"))?;
+                return Err(ReplyError::CommandNotSupported.into());
+            }
+            _ => {
+                proto.reply_error(&ReplyError::CommandNotSupported).await.inspect_err(|e| error!("fast-socks5 new connection reply_error error: {e}"))?;
+                return Err(ReplyError::CommandNotSupported.into());
+            }
+        };
+        Ok(())
+    }
+}
+
+impl ReverseConnectedService for RcSocks5Proxy {
+    fn get_vsock_port(&self) -> i32 {
+        self.vsock_port
+    }
+
+    fn on_new_connection(&mut self, fd: RawFd) -> Result<Option<ForwarderSession>> {
+        let rt = self.rt.clone();
+        let setup = self.setup.clone();
+
+        // Use tokio for everything instead due to stability issues with how vmm_sys_util::poll is used in this crate.
+        // AsyncBorrowedFdStream is technically an async task but uses spawn_blocking a lot,
+        // and cannot be implemented as pure non-blocking polling-based due to Android restrictions on
+        // file descriptor set non-blocking and query buffer emptiness.
+        self.rt.spawn(async move {
+            // Safety: only other operation is closing the vsock, which happens outside the scope of `vsock_stream`
+            let mut vsock_stream = unsafe { AsyncBorrowedFdStream::new(&fd, rt, true) };
+            let result = if setup.delegated == 0 {
+                // Managed proxy:
+                Self::run_new_connection(vsock_stream, setup).await
+            } else {
+                // Delegated proxy:
+                let addr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), setup.delegated);
+                match tcp_connect_with_timeout(addr, setup.timeout).await {
+                    Ok(mut tcp_stream) => {
+                        match tokio::io::copy_bidirectional(&mut vsock_stream, &mut tcp_stream).await {
+                            Ok(res) => debug!("transfer closed ({}, {})", res.0, res.1),
+                            Err(err) => error!("transfer error: {:?}", err),
+                        }
+                        Ok(())
+                    },
+                    Err(e) => {
+                        error!("Reverse-connected service error on delegating new connection: {e}");
+                        Err(e.into())
+                    },
+                }
+            };
+            let mut disc_queue = DISCONN_QUEUE.lock().unwrap();
+            disc_queue.push_back(fd);
+            DISCONN_EVT.write(1).expect("failed to write disconnect eventfd");
+            result
+        });
+        Ok(None)
+    }
+}
+
 struct JNIHandler {
     vm: JavaVM,
     cb: GlobalRef,
@@ -260,6 +471,12 @@ impl ForwarderSessions {
             ),
         };
         debug!("ForwarderSessions: received ForwarderHostSetup from Kotlin = {setup:?}");
+        if setup.rcServices.contains(&setup.REVCONN_SOCKS5_PROXY) {
+            info!("ForwarderSessions: setting up reverse-connected socks5 proxy at vsock port {}", setup.SOCKS5_PORT);
+            session.include_reverse_connected_service(
+                Box::new(RcSocks5Proxy::new(setup.SOCKS5_PORT, Arc::new(setup.socks5), session.rt.clone()))
+            );
+        }
         Ok(session)
     }
 
@@ -588,8 +805,42 @@ fn spawn_forwarder_session(
 
 #[allow(non_snake_case)]
 #[derive(Debug)]
+struct Socks5Setup {
+    delegated: u16, // =0 for managed, >0 for 3rd-party port
+    loopback: bool,
+    udp: bool,
+    multicast: bool,
+    timeout: std::time::Duration,
+}
+
+impl Socks5Setup {
+    pub fn new(delegated: u16, loopback: bool, udp: bool, multicast: bool, timeout_ms: u64) -> Self {
+        Socks5Setup { delegated, loopback, udp, multicast, timeout: std::time::Duration::from_millis(timeout_ms) }
+    }
+
+    pub fn allows_address(&self, addr: &IpAddr) -> bool {
+        if addr.is_loopback() && !self.loopback {
+            return false;
+        }
+        if addr.is_multicast() && !self.multicast {
+            return false;
+        }
+        if let IpAddr::V4(addr) = addr {
+            if addr.is_broadcast() && !self.multicast {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug)]
 struct ForwarderHostSetup {
     rcServices: Vec<i32>,
+    socks5: Socks5Setup,
+    REVCONN_SOCKS5_PROXY: i32,
+    SOCKS5_PORT: i32,
 }
 
 impl ForwarderHostSetup {
@@ -620,8 +871,18 @@ impl ForwarderHostSetup {
     }
 
     fn from_java(jni_env: &mut JNIEnv, setup: JObject) -> result::Result<ForwarderHostSetup, jni::errors::Error> {
+        let socks5 = Self::get_field(jni_env, &setup, "socks5", "Lcom/android/virtualization/koiterminal/Socks5Setup;")?.l().inspect_err(|e| error!("failed to cast field socks5 as object: {e}"))?;
         Ok(ForwarderHostSetup {
             rcServices: Self::get_field_int_array(jni_env, &setup, "rcServices")?,
+            socks5: Socks5Setup::new(
+                Self::get_field_int(jni_env, &socks5, "delegated")?.try_into().unwrap_or(0),
+                Self::get_field_bool(jni_env, &socks5, "loopback")?,
+                Self::get_field_bool(jni_env, &socks5, "udp")?,
+                Self::get_field_bool(jni_env, &socks5, "multicast")?,
+                Self::get_field_int(jni_env, &socks5, "timeout_ms")?.try_into().unwrap_or(0),
+            ),
+            REVCONN_SOCKS5_PROXY: Self::get_field_int(jni_env, &setup, "REVCONN_SOCKS5_PROXY")?,
+            SOCKS5_PORT: Self::get_field_int(jni_env, &setup, "SOCKS5_PORT")?,
         })
     }
 }
@@ -643,7 +904,7 @@ pub extern "C" fn Java_com_android_virtualization_koiterminal_ForwarderHost_run(
 ) {
     android_logger::init_once(
         Config::default().with_max_level(LevelFilter::Debug).with_tag("ForwarderHost")
-            .with_filter(FilterBuilder::new().parse("debug,tokio=info").build()),
+            .with_filter(FilterBuilder::new().parse("debug,tokio=info,fast_socks5=info").build()),
     );
 
     // Clear shutdown event FD before running forwarder host.

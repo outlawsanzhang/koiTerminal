@@ -37,6 +37,7 @@ import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.Constants.TAG
 import com.android.virtualization.koiterminal.ForwarderHost.ForwardingCallbackImpl
 import com.android.virtualization.koiterminal.ForwarderHostSetup
+import com.android.virtualization.koiterminal.Socks5Setup
 import com.android.virtualization.koiterminal.new2.core.VmUriHandler
 import com.android.virtualization.koiterminal.new2.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -71,10 +72,17 @@ internal class DebianService(
     init {
         portsStateManager.registerListener(portsStateListener)
         updateListeningPorts()
+        val socks5 = Socks5Setup(
+            delegated = 0,
+            loopback = true,
+            udp = false,
+            multicast = false,
+            timeout_ms = 10000,
+        )
 
         scope.launch(Dispatchers.IO) {
             try {
-                val setup = ForwarderHostSetup(koiService.getRcServicesAndSetupGuest())
+                val setup = ForwarderHostSetup(koiService.getRcServicesAndSetupGuest(enableSocks5 = true), socks5)
                 ForwarderHost.run(0, setup, ForwarderHostCallback(service, vm))
             } catch (e: Exception) {
                 Log.d(TAG, "Exception from JNI", e)
@@ -290,11 +298,15 @@ internal class KoiService(
         }
     }
 
-    fun getRcServicesAndSetupGuest(): IntArray {
+    fun getRcServicesAndSetupGuest(enableSocks5: Boolean): IntArray {
         return if (service == null) {
             intArrayOf()
         } else {
             val services = mutableListOf<Int>()
+            if (enableSocks5) {
+                service.openReverseConnectedPort(ForwarderHost.defaults.SOCKS5_PORT)
+                services.add(ForwarderHost.defaults.REVCONN_SOCKS5_PROXY)
+            }
             services.toIntArray()
         }
     }

@@ -20,6 +20,7 @@ import com.android.virtualization.debian.aidl.IkoiHostCallback;
 // Communicates with koiTerminal-provided VM guest agents from koiTerminal App.
 interface IkoiService {
     const long VSOCK_PORT = 45647; // "IKOIS"
+    const long SOCKS5_PORT = 10805;
 
     void registerHostCallback(IkoiHostCallback callback) = 1;
     boolean supportsStorageBalloon() = 2;
