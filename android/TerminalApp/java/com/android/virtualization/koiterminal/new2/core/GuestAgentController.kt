@@ -234,6 +234,14 @@ class GuestAgentController(
             }
         }
 
+    fun resizeTtyWindow(target: Int, columns: Int, rows: Int) {
+        try {
+            ikoiService?.resizeTtyWindow(target, columns, rows)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not share updated tty window size with ikoiService.")
+        }
+    }
+
     fun enablePortForwarding(port: Int, enable: Boolean) {
         portsStateManager.updateEnabledPort(port, enable)
         Log.d(TAG, "portsStateManager.updateEnabledPort($port, $enable)")
