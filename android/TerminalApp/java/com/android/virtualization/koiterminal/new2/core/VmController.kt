@@ -31,6 +31,7 @@ import android.system.virtualizationcommon.IGuestAgent
 import android.system.virtualizationservice.DisplayConfig
 import android.system.virtualmachine.VirtualMachine
 import android.system.virtualmachine.VirtualMachineCallback
+import android.system.virtualmachine.VirtualMachineConfig
 import android.system.virtualmachine.VirtualMachineCustomImageConfig
 import android.system.virtualmachine.VirtualMachineException
 import android.system.virtualmachine.VirtualMachineManager
@@ -181,6 +182,12 @@ object VmController {
     var virtualMachine: VirtualMachine? = null
         private set
 
+    private var vmConfig: VirtualMachineConfig? = null
+        private set
+
+    private var vmConfigJson: ConfigJson? = null
+        private set
+
     private lateinit var usbDenylist: UsbDenylist
     private val attachedUsbDevices = Collections.synchronizedSet(mutableSetOf<UsbDevice>())
 
@@ -300,6 +307,16 @@ object VmController {
         repositoryScope.launch { _sessionDiscarded.emit(sessionId) }
     }
 
+    fun resizeTtyWindow(columns: Int, rows: Int) {
+        val target = vmConfigJson?.getConsoleInputDevice() ?: ConfigJson.DEFAULT_CONSOLE_INPUT_DEVICE
+        val targetEnum = when (target) {
+            "hvc0" -> IkoiService.TTY_HVC0
+            "ttyS0" -> IkoiService.TTY_TTYS0
+            else -> IkoiService.TTY_HVC0
+        }
+        _guestAgentController.value?.resizeTtyWindow(targetEnum, columns, rows)
+    }
+
     // It should add and then remove a display to reflect the change.
     fun resizeDisplay(width: Int, height: Int, dpi: Int, refreshRate: Int) {
         repositoryScope.launch {
@@ -383,6 +400,7 @@ object VmController {
                 //    deployed guest images that might still have hugepages enabled in their
                 // vm_config.json.
                 val json = ConfigJson.from(context, configPath).disableHugepages()
+                vmConfigJson = json
                 val effectiveUseVirtioConsole =
                     json.use_virtio_console
                         ?: (consoleType == SettingsViewModel.CONSOLE_TYPE_VIRTIO_CONSOLE)
@@ -542,6 +560,7 @@ object VmController {
 
                 vm.setCallback(vmExecutor, callback)
                 vm.run()
+                vmConfig = config
                 } // else (VmState.Starting)
                 } // let try_start = 
                 
@@ -777,6 +796,8 @@ object VmController {
         TerminalViewModel.closeConsoleView()
         consoleIO = null
         _vmState.value = targetState
+        vmConfig = null
+        vmConfigJson = null
     }
 
     suspend fun initiateStop() =

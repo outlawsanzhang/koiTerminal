@@ -34,7 +34,7 @@ use {
 use forwarder::stream::AsyncForwarderSession;
 use log::{debug, error, info, warn};
 // use rsbinder::rpc::RpcServer;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::collections::btree_map::Entry as BTreeMapEntry;
 use std::fs;
 use std::future::Future;
@@ -71,6 +71,7 @@ pub const PROTOCOL_V2: u32 = 2;
 // Files and pipes we interact with
 const NO_SETUID_ENV: &str = "KOI_NO_SETUID";
 static SOCKS5_TRIGGER: &str = "/run/linux_vm_manager/socks5.trigger";
+static STTY_PIPE: &str = "/tmp/linux_vm_manager/stty.pipe";
 
 /// Compares two string slices in constant time.
 ///
@@ -860,6 +861,7 @@ pub struct KoiService {
     // First mutex is for registering / cloning it, second mutex is for using it
     callback: Mutex<Option<SharedIkoiHostCallback>>,
     registered_ports: Mutex<BTreeMap<u16, task::JoinHandle<tokio::io::Result<()>>>>,
+    resize_tty_queue: Arc<Mutex<VecDeque<String>>>,
 }
 
 impl Interface for KoiService {}
@@ -915,6 +917,7 @@ impl KoiService {
             vsock_cid,
             callback: Mutex::new(None),
             registered_ports: Mutex::new(BTreeMap::new()),
+            resize_tty_queue: Arc::new(Mutex::new(VecDeque::new())),
         };
 
         let binder = BnIkoiService::new_binder(service);
@@ -1029,6 +1032,56 @@ impl KoiService {
             .map_err(|e| error!("Failed to create socks5.trigger: {e:?}")).ok();
     }
 
+    async fn write_existing_pipe(path: &String, content: String) -> tokio::io::Result<()> {
+        let mut pipe = tokio::fs::File::options().write(true).create(false).open(path).await?;
+        pipe.write(content.as_bytes()).await?;
+        Ok(())
+    }
+
+    fn write_existing_pipe_queued(&self, path: &str, content: String, queue: Arc<Mutex<VecDeque<String>>>, latest_only: bool) {
+        // For queue, if empty then idle, otherwise the front one is being worked on
+        let path = path.to_string();
+        if let Ok(mut queue_outer) = queue.lock() {
+            let len = queue_outer.len();
+            queue_outer.push_back(content);
+            if len > 0 {
+                debug!("{path} is busy; offload");
+            } else {
+                // Spawn only if empty on lock
+                let queue = queue.clone();
+                self.rt.spawn(async move {
+                    loop {
+                        let front = {
+                            if let Ok(mut queue_inner) = queue.lock() {
+                                if latest_only && queue_inner.len() > 1 {
+                                    if let Some(latest) = queue_inner.pop_back() {
+                                        queue_inner.clear();
+                                        queue_inner.push_back(latest);
+                                    }
+                                }
+                                queue_inner.front().map(|f| f.to_string())
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some(front) = front {
+                            Self::write_existing_pipe(&path, front.to_string())
+                                .await.inspect_err(|e| error!("Failed to write to {path}: {e}")).ok();
+                            if let Ok(mut queue_inner) = queue.lock() {
+                                queue_inner.pop_front();
+                                if queue_inner.len() == 0 {
+                                    break;
+                                }
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                });
+            }
+        }
+    }
+
 }
 
 impl IkoiService for KoiService {
@@ -1061,6 +1114,11 @@ impl IkoiService for KoiService {
 
     fn supportsStorageBalloon(&self) -> BinderResult<bool> {
         Ok(false)
+    }
+
+    fn resizeTtyWindow(&self, target: i32, columns: i32, rows: i32) -> BinderResult<()> {
+        self.write_existing_pipe_queued(STTY_PIPE, format!("{target},{columns},{rows}\n"), self.resize_tty_queue.clone(), true);
+        Ok(())
     }
 }
 

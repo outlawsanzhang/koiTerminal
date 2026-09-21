@@ -26,6 +26,7 @@ import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import com.android.virtualization.koiterminal.TerminalView
+import com.android.virtualization.koiterminal.new2.core.VmController
 import com.termux.view.TerminalView as TermuxView
 import com.termux.terminal.TerminalColors
 import com.termux.terminal.TerminalEmulator
@@ -330,6 +331,10 @@ class TtyCView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         }
 
         override fun onTerminalCursorStateChange(state: Boolean) {}
+
+        override fun onResizeTtyWindow(columns: Int, rows: Int) {
+            VmController.resizeTtyWindow(columns, rows)
+        }
 
         override fun setTerminalShellPid(session: TerminalSession, pid: Int) {}
 
