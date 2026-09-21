@@ -71,6 +71,7 @@ pub const PROTOCOL_V2: u32 = 2;
 // Files and pipes we interact with
 const NO_SETUID_ENV: &str = "KOI_NO_SETUID";
 static SOCKS5_TRIGGER: &str = "/run/linux_vm_manager/socks5.trigger";
+static DATE_PIPE: &str = "/tmp/linux_vm_manager/date.pipe";
 static STTY_PIPE: &str = "/tmp/linux_vm_manager/stty.pipe";
 
 /// Compares two string slices in constant time.
@@ -861,6 +862,7 @@ pub struct KoiService {
     // First mutex is for registering / cloning it, second mutex is for using it
     callback: Mutex<Option<SharedIkoiHostCallback>>,
     registered_ports: Mutex<BTreeMap<u16, task::JoinHandle<tokio::io::Result<()>>>>,
+    set_time_queue: Arc<Mutex<VecDeque<String>>>,
     resize_tty_queue: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -917,6 +919,7 @@ impl KoiService {
             vsock_cid,
             callback: Mutex::new(None),
             registered_ports: Mutex::new(BTreeMap::new()),
+            set_time_queue: Arc::new(Mutex::new(VecDeque::new())),
             resize_tty_queue: Arc::new(Mutex::new(VecDeque::new())),
         };
 
@@ -1114,6 +1117,11 @@ impl IkoiService for KoiService {
 
     fn supportsStorageBalloon(&self) -> BinderResult<bool> {
         Ok(false)
+    }
+
+    fn setTime(&self, epoch: i64) -> BinderResult<()> {
+        self.write_existing_pipe_queued(DATE_PIPE, format!("@{epoch}\n"), self.set_time_queue.clone(), true);
+        Ok(())
     }
 
     fn resizeTtyWindow(&self, target: i32, columns: i32, rows: i32) -> BinderResult<()> {

@@ -1312,6 +1312,20 @@ private class VmCallback(private val context: Context, private val vmName: Strin
 
             val (guestAgent, debianService, ikoiService) = result.getOrThrow()
             VmController._guestAgentController.value?.start(vm, guestAgent, debianService, ikoiService)
+
+            val sharedPref =
+                context.getSharedPreferences(SettingsViewModel.PREFS_NAME, Context.MODE_PRIVATE)
+            if (SettingsViewModel.shareTimePref(sharedPref)) {
+                VmController._guestAgentController.value?.setTime()
+            }
+            sharedPref.registerOnSharedPreferenceChangeListener(
+                SharedPreferences.OnSharedPreferenceChangeListener { sharedPref, key ->
+                    if (key == SettingsViewModel.KEY_SHARE_TIME && SettingsViewModel.shareTimePref(sharedPref)) {
+                        VmController._guestAgentController.value?.setTime()
+                    }
+                }
+            )
+
             Log.d(TAG, "Guest agent ready")
         }
     }
