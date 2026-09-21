@@ -34,6 +34,7 @@ import com.android.virtualization.koiterminal.InstalledImage
 import com.android.virtualization.koiterminal.PortsStateManager
 import com.android.virtualization.koiterminal.SftpClient
 import com.android.virtualization.koiterminal.StorageBalloonWorker
+import java.util.Date
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import kotlinx.coroutines.CoroutineScope
@@ -239,6 +240,16 @@ class GuestAgentController(
             ikoiService?.resizeTtyWindow(target, columns, rows)
         } catch (e: Exception) {
             Log.w(TAG, "Could not share updated tty window size with ikoiService.")
+        }
+    }
+
+    fun setTime() {
+        val time = Date().getTime() // to the millisecond
+        val coarseTime = time / 60000 * 60 // to the minute
+        try {
+            ikoiService?.setTime(coarseTime)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not share current time with ikoiService.")
         }
     }
 

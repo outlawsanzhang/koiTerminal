@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.NearbyError
 import androidx.compose.material.icons.filled.NearbyOff
 import androidx.compose.material.icons.filled.OfflineBolt
@@ -800,6 +801,8 @@ fun AdvancedPage(
     val keepAwakeMinutes by settingsViewModel.keepAwakeMinutes.collectAsStateWithLifecycle()
     val showKeepAwakeDialog by settingsViewModel.showKeepAwakeDialog.collectAsStateWithLifecycle()
 
+    val shareTime by settingsViewModel.shareTime.collectAsStateWithLifecycle()
+
     val consoleType by settingsViewModel.consoleType.collectAsStateWithLifecycle()
     val showConsoleTypeDialog by
         settingsViewModel.showConsoleTypeDialog.collectAsStateWithLifecycle()
@@ -1072,6 +1075,24 @@ fun AdvancedPage(
                     },
                 )
             }
+
+            HorizontalDivider()
+            SettingsListItem(
+                headlineContent = { Text(stringResource(R.string.settings_share_time)) },
+                supportingContent = { Text(stringResource(R.string.settings_share_time_desc)) },
+                leadingContent = {
+                    Icon(imageVector = Icons.Default.MoreTime, contentDescription = null)
+                },
+                trailingContent = {
+                    Switch(checked = shareTime, onCheckedChange = null)
+                },
+                modifier = Modifier.toggleable(
+                    value = shareTime,
+                    role = Role.Switch,
+                ) { share ->
+                    settingsViewModel.setShareTime(share)
+                },
+            )
         }
     }
 }
