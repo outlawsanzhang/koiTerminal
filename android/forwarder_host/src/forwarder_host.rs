@@ -30,8 +30,9 @@ use std::time::Duration;
 use android_logger::Config;
 use forwarder::forwarder::ForwarderSession;
 use jni::JNIEnv;
-use jni::objects::{JClass, JIntArray, JObject, JValue};
+use jni::objects::{GlobalRef, JClass, JIntArray, JObject, JValue};
 use jni::sys::jint;
+use jni::{JNIEnv, JavaVM};
 use log::{LevelFilter, debug, error, info, warn};
 use nix::sys::eventfd::{EfdFlags, EventFd};
 use poll_token_derive::PollToken;
@@ -58,6 +59,7 @@ static UPDATE_QUEUE: LazyLock<Arc<Mutex<VecDeque<u16>>>> =
 enum Error {
     BindVsock(io::Error),
     IncorrectCid(u32),
+    JNI(jni::errors::Error),
     LaunchForwarderGuest(jni::errors::Error),
     NoListenerForPort(u16),
     NoSessionForTag(SessionTag),
@@ -86,6 +88,10 @@ impl fmt::Display for Error {
         match self {
             BindVsock(e) => write!(f, "failed to bind vsock: {e}"),
             IncorrectCid(cid) => write!(f, "chunnel connection from unexpected cid {cid}"),
+            JNI(e) => {
+                let e_src = e.source();
+                write!(f, "JNI error: {e:#?} ({e}), {e_src:#?}")
+            },
             LaunchForwarderGuest(e) => write!(f, "failed to launch forwarder_guest {e}"),
             NoListenerForPort(port) => write!(f, "could not find listener for port: {port}"),
             NoSessionForTag(tag) => write!(f, "could not find session for tag: {tag:x}"),
@@ -135,24 +141,91 @@ enum SocketFamily {
     Ipv6,
 }
 
+struct JNIHandler {
+    vm: JavaVM,
+    cb: GlobalRef,
+}
+
+impl JNIHandler {
+    fn env<T: FnOnce(jni::errors::Error) -> Error>(&self, err: T) -> Result<JNIEnv<'_>> {
+        self.vm.attach_current_thread_as_daemon().map_err(err)
+    }
+
+    /// Call hostConnectVsock(Int) through JNI
+    #[allow(non_snake_case)]
+    fn hostConnectVsock(
+        &mut self,
+        vsock_port: i32,
+    ) -> Result<RawFd> {
+        Ok(
+            self.env(Error::VsockConnect)?.call_method(
+                self.cb.as_obj(),
+                "hostConnectVsock",
+                "(I)I",
+                &[JValue::Int(vsock_port)],
+            )
+            .map_err(Error::VsockConnect)?
+            .i().map_err(Error::VsockConnect)?
+            as RawFd
+        )
+    }
+
+    /// Call hostDisconnectVsock(Int) through JNI
+    #[allow(non_snake_case)]
+    fn hostDisconnectVsock(
+        &mut self,
+        fd: RawFd,
+    ) -> Result<()> {
+        self.env(Error::VsockConnect)?
+            .call_method(
+                self.cb.as_obj(),
+                "hostDisconnectVsock",
+                "(I)V",
+                #[allow(clippy::unnecessary_cast)]
+                &[JValue::Int(fd as i32)],
+            )
+            .map_err(Error::VsockDisconnect)?;
+        Ok(())
+    }
+
+    /// Call onForwardingRequestReceived(Int, Int) through JNI
+    #[allow(non_snake_case)]
+    fn onForwardingRequestReceived(
+        &mut self,
+        tcp4_port: i32,
+        vsock_port: i32,
+    ) -> Result<()> {
+        self.env(Error::VsockConnect)?
+            .call_method(
+                self.cb.as_obj(),
+                "onForwardingRequestReceived",
+                "(II)V",
+                &[JValue::Int(tcp4_port), JValue::Int(vsock_port)],
+            )
+            .map_err(Error::LaunchForwarderGuest)?;
+        Ok(())
+    }
+}
+
 /// ForwarderSessions encapsulates all forwarding state for chunneld.
-struct ForwarderSessions<'a> {
+struct ForwarderSessions {
     listening_ports: BTreeMap<u16, PortListeners>,
     tcp4_forwarders: HashMap<SessionTag, ForwarderSession>,
     cid: u32,
-    jni_env: JNIEnv<'a>,
-    jni_cb: JObject<'a>,
+    jni_h: Arc<Mutex<JNIHandler>>,
 }
 
-impl<'a> ForwarderSessions<'a> {
+impl ForwarderSessions {
     /// Creates a new instance of ForwarderSessions.
-    fn new(cid: i32, jni_env: JNIEnv<'a>, jni_cb: JObject<'a>) -> Result<Self> {
+    fn new<'a>(cid: i32, jni_env: JNIEnv<'a>, jni_cb: JObject<'a>) -> Result<Self> {
         Ok(ForwarderSessions {
             listening_ports: BTreeMap::new(),
             tcp4_forwarders: HashMap::new(),
             cid: cid as u32,
-            jni_env,
-            jni_cb,
+            jni_h: Arc::new(Mutex::new(JNIHandler {
+                vm: jni_env.get_java_vm().map_err(Error::JNI)?,
+                cb: jni_env.new_global_ref(jni_cb).map_err(Error::JNI)?,
+            })),
         })
     }
 
@@ -231,8 +304,9 @@ impl<'a> ForwarderSessions<'a> {
         // This session should be dropped if any of the PollContext setup fails. Since the only
         // extant fds for the underlying sockets will be closed, they will be unregistered from
         // epoll set automatically.
+        let jni_h = self.jni_h.clone();
         let session =
-            create_forwarder_session(listener, self.cid, &mut self.jni_env, &self.jni_cb)?;
+            create_forwarder_session(listener, self.cid, jni_h)?;
 
         let tag = session.local_stream().as_raw_fd() as u32;
 
@@ -328,8 +402,7 @@ impl<'a> ForwarderSessions<'a> {
 fn create_forwarder_session(
     listener: &TcpListener,
     cid: u32,
-    jni_env: &mut JNIEnv,
-    jni_cb: &JObject,
+    jni_h: Arc<Mutex<JNIHandler>>,
 ) -> Result<ForwarderSession> {
     let (tcp_stream, _) = listener.accept().map_err(Error::TcpAccept)?;
     // Bind a vsock port, tell the guest to connect, and accept the connection.
@@ -339,14 +412,7 @@ fn create_forwarder_session(
 
     let tcp4_port = listener.local_addr().map_err(Error::TcpListenerPort)?.port();
     let vsock_port = vsock_listener.local_addr().map_err(Error::VsockListenerPort)?.port();
-    jni_env
-        .call_method(
-            jni_cb,
-            "onForwardingRequestReceived",
-            "(II)V",
-            &[JValue::Int(tcp4_port.into()), JValue::Int(vsock_port as i32)],
-        )
-        .map_err(Error::LaunchForwarderGuest)?;
+    jni_h.lock().unwrap().onForwardingRequestReceived(tcp4_port as i32, vsock_port as i32)?;
 
     #[derive(PollToken)]
     enum Token {
