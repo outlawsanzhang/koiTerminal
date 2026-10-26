@@ -324,7 +324,7 @@ impl ForwarderSessions {
 
     fn forward_from_local(&mut self, poll_ctx: &PollContext<Token>, tag: SessionTag) -> Result<()> {
         let session = self.tcp4_forwarders.get_mut(&tag).ok_or(Error::NoSessionForTag(tag))?;
-        let shutdown = session.forward_from_local().unwrap_or(true);
+        let shutdown = session.forward_from_local(true).unwrap_or(true);
         if shutdown {
             poll_ctx.delete(session.local_stream()).map_err(Error::PollContextDelete)?;
             if session.is_shut_down() {
@@ -341,7 +341,7 @@ impl ForwarderSessions {
         tag: SessionTag,
     ) -> Result<()> {
         let session = self.tcp4_forwarders.get_mut(&tag).ok_or(Error::NoSessionForTag(tag))?;
-        let shutdown = session.forward_from_remote().unwrap_or(true);
+        let shutdown = session.forward_from_remote(true).unwrap_or(true);
         if shutdown {
             poll_ctx.delete(session.remote_stream()).map_err(Error::PollContextDelete)?;
             if session.is_shut_down() {
