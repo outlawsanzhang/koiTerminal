@@ -169,6 +169,7 @@ object Installer {
                 }
                 try {
                     downloadAndInstall(monitor, progressFlow)
+                    updateCidata(lazy = false)
                     _installState.value = InstallState.Installed
                 } catch (e: IOException) {
                     val cause =
@@ -291,6 +292,7 @@ object Installer {
                 if (installedImage.isInstalled()) {
                     Log.i("Installer", "installedImage.isCompatible() = ${installedImage.isCompatible(context)}")
                     if (installedImage.isCompatible(context)) {
+                        updateCidata(lazy = true)
                         InstallState.Installed
                     } else {
                         InstallState.NeedsUpgrade
@@ -324,6 +326,17 @@ object Installer {
 
             Log.w("Installer", "Failed to get image size, using estimate")
         }
+
+    private fun updateCidata(lazy: Boolean = false) {
+        val cidata = installedImage.cidataUpdating(context)
+        Log.i("Installer", "cidata updating scheme: CidataUpdating.${cidata}")
+        when (cidata) {
+            InstalledImage.CidataUpdating.Main -> {
+                ImageArchive.getDefault().installCidataTo(context, installedImage.installDir, lazy = lazy)
+            }
+            else -> {}
+        }
+    }
 
     private fun canInstall(monitor: NetworkMonitor): Boolean {
         if (ImageArchive.isLocalImage()) {
