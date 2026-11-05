@@ -253,6 +253,9 @@ class GuestAgentController(
         }
     }
 
+    val remoteDesktop: InstalledImage.RemoteDesktop?
+        get() = image.koiConfig?.activeMachine?.remoteDesktop
+
     fun enablePortForwarding(port: Int, enable: Boolean) {
         portsStateManager.updateEnabledPort(port, enable)
         Log.d(TAG, "portsStateManager.updateEnabledPort($port, $enable)")

@@ -108,6 +108,7 @@ public class InstalledImage private constructor(val installDir: Path) {
     )
 
     data class KoiConfigVmV1(
+        val remoteDesktop: RemoteDesktop = RemoteDesktop(),
     )
 
     data class KoiConfigV1(
@@ -175,12 +176,23 @@ public class InstalledImage private constructor(val installDir: Path) {
                     active = 0,
                     machines = listOf(
                         KoiConfigVmV1(
+                            remoteDesktop = RemoteDesktop(
+                                proto = 0,
+                                port = 0,
+                                pass = ""
+                            ),
                         )
                     ),
                 )
             }
         }
     }
+
+    data class RemoteDesktop( // See IkoiService.aidl
+        val proto: Int = 0,
+        val port: Int = 0,
+        val pass: String = "",
+    )
 
     /** The build info of the installed image */
     val buildInfo: BuildInfo? by lazy { readBuildInfo() }
@@ -219,6 +231,20 @@ public class InstalledImage private constructor(val installDir: Path) {
             value.saveTo(configPath)
             _koiConfig = value.copy(timestamp = Files.getLastModifiedTime(configPath).toMillis())
         }
+
+    public fun setRemoteDesktop(remoteDesktop: RemoteDesktop, index: Int? = null): Boolean {
+        try {
+            val newConfig = koiConfig.editMachine(index) {
+                it.copy(remoteDesktop = remoteDesktop)
+            }
+            if (newConfig == null) return false
+            koiConfig = newConfig
+            return true
+        } catch (e: Exception) {
+            Log.d(TAG, "Failed to set remoteDesktop", e)
+            return false
+        }
+    }
 
     /** Tests if this InstalledImage uses the root partition file. */
     fun hasRootPart(): Boolean {
