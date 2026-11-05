@@ -7,21 +7,24 @@
 # Secureblue
 The image is built according to the official recommendation (rebase from a Fedora Atomic install).
 Hats off to their very recent ARM support.
+This image supports network control, Android VPN support, and port-forwarding.
 
-:gift: Now with support for network control, Android VPN support, and port-forwarding.
+:gift: Now with support for graphical display
 
 ### Known issues
 > [!IMPORTANT]
-> Due to kernel version issues, a Long-Term Support kernel version compiled by a Fedora maintainer for Fedora is used.
-> Please see [COPR project page](https://copr.fedorainfracloud.org/coprs/kwizart/kernel-longterm-6.18/) and [maintainer](https://copr.fedorainfracloud.org/coprs/kwizart/).
-> This does add an extra trusted party and would require manual maintenance to, for example, switch to a COPR for a newer kernel LTS branch.
+> The SELinux policy database included in the current VM will quickly go out of date as Secureblue updates theirs.
+>
+> Due to the need for an LTS kernel, the SELinux policy database shipped by Secureblue has to be converted to a compatible version,
+> which will not be upgraded when Secureblue updates itself.
 > 
-> An improvement over the previous situation is, these kernel packages follow the latest LTS updates, so they are no longer subject to years of known vulnerabilities.
+> The long term solution is to make our own branch of Secureblue OSTree image. For now, manual [patches and updates to the database](https://github.com/outlawsanzhang/koiTerminal/blob/koiterminal/build/custom_vm/secureblue/install_secureblue_step_4.sh#L15-L35) is required.
+> As such, the current image remains a proof of concept and is not recommended for handling critical tasks.
 
 1. Automatic VM shutdown has a terribly short timeout (5 seconds). Please shutdown within the VM after use (`run0 poweroff`).
-1. Display does not work.
 1. The web-based terminal (ttyd) has not been ported.
 1. Features requiring kernel patches (such as dynamic memory) are not ported.
+1. Due to kernel version issues, a Long-Term Support kernel version compiled by a Fedora maintainer for Fedora is used. Please see [COPR project page](https://copr.fedorainfracloud.org/coprs/kwizart/kernel-longterm-6.18/) and [maintainer](https://copr.fedorainfracloud.org/coprs/kwizart/).
 
 ### Tips
 1. Please follow the [post-install recommendations](https://secureblue.dev/post-install) (displayed in the terminal on first boot as well),
@@ -35,18 +38,19 @@ Hats off to their very recent ARM support.
    so making `-system` read-only does not work yet.
    Additionally, please note that Secureblue does not claim to provide anonymity or anti-fingerprinting benefits,
    and desktop Linux is generally bad at sandboxing.
+1. The console parameter `console=hvc0` really should be `console=ttyS0` except the latter often garbles up boot messages for some reason.
+   But for advanced boot troubleshooting, you may want to change it back to ttyS0 to see systemd unit boot status and the rescue shell.
 1. To switch to another LTS kernel branch (for example 6.18 on Fedora 44, which will become supported one day), you can use the following (in run0) and reboot:
 ```
 dnf copr disable kwizart/kernel-longterm-6.12
 dnf copr enable kwizart/kernel-longterm-6.18 fedora-44-aarch64 -y
 rpm-ostree uninstall kernel-longterm{,-core,-modules,-modules-extra} $(echo --install" "kernel-longterm{,-core,-modules,-modules-extra})
 ```
-1. The console parameter `console=hvc0` really should be `console=ttyS0` except the latter often garbles up boot messages for some reason.
-   But for advanced boot troubleshooting, you may want to change it back to ttyS0 to see systemd unit boot status and the rescue shell.
 
 ### VM image
-- [:dvd: image](https://koiterminal-cloudflare-redirects.outlawsanzhang.workers.dev/downloads/vm-images/secureblue/2026091900/images.tar.gz)
-- [:lock_with_ink_pen: signature](https://koiterminal-cloudflare-redirects.outlawsanzhang.workers.dev/downloads/vm-images/secureblue/2026091900/images.tar.gz.SHA256SUM.asc)
+- [:dvd: image](https://koiterminal-cloudflare-redirects.outlawsanzhang.workers.dev/downloads/vm-images/secureblue/2026113000/images.tar.gz)
+    - [:lock_with_ink_pen: signature](https://koiterminal-cloudflare-redirects.outlawsanzhang.workers.dev/downloads/vm-images/secureblue/2026113000/images.tar.gz.SHA256SUM.asc)
+    - [:dvd: GDrive mirror for both](https://drive.google.com/drive/folders/1ECLRM1I1mkQc7qEfB_s_PKyLxmSxUBad)
 - [:hammer_and_wrench: building guide](build/custom_vm/secureblue/README.md)
 
 # NixOS

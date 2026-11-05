@@ -10,7 +10,7 @@ set -ex -o pipefail
 # ostree admin pin pending # You can't.
 
 systemctl stop rpm-ostreed-automatic.timer
-systemctl stop flatpak-system-update.timer
+run0 --user droid -- systemctl --user stop secureblue-bazaar-setup.timer secureblue-bazaar-setup.service
 systemctl stop brew-update.timer
 systemctl stop podman-auto-update.timer
 rpm-ostree cancel
@@ -36,9 +36,6 @@ fi
 # Directly invoking brew-proxy
 while ! BREW_PROXY_NONINTERACTIVE=1 /usr/bin/brew-proxy install -y screen tmux; do sleep 10; done
 
-# Using resolved for compatibility with tunneling over SOCKS5
-ujust dns-selector resolver resolved
-
 # Set up group for koiTerminal systemd services
 groupadd --system koi-services
 # Set up group for GUI login without passwd
@@ -56,6 +53,9 @@ while ! nmcli \
 do
     systemctl start NetworkManager || true
 done
+
+# Using resolved for compatibility with tunneling over SOCKS5
+ujust dns-selector resolver resolved
 
 # Install pkexec wrapper for gnome-remote-desktop
 cat <<"EOFEOF" > /usr/local/bin/pkexec
@@ -206,19 +206,43 @@ while /home/linuxbrew/.linuxbrew/bin/tmux capture-pane -t 'grdctl:^' -p; do slee
 while ! systemctl enable gnome-remote-desktop; do sleep 5; done
 grdctl --system status || true
 # Allow admin features over remote desktop
-cat <<EOF > /etc/polkit-1/rules.d/50-remote-auth-admin.rules
+cat <<EOF > "/etc/polkit-1/rules.d/zzz-remote-auth-admin.rules"
 polkit.addRule(function(action, subject) {
-    if (action.id.indexOf("org.debian.pcsc-lite.access") === 0) {
-        return polkit.Result.NOT_HANDLED;
-    }
-    if (!subject.local && subject.isInGroup("wheel")) {
+    if ((action.id === "org.freedesktop.locale1.set-locale"
+      || action.id === "org.freedesktop.locale1.set-keyboard"
+      || action.id === "org.freedesktop.ModemManager1.Device.Control"
+      || action.id === "org.freedesktop.ModemManager1.Model.SetPrimarySimSlot"
+      || action.id === "org.freedesktop.NetworkManager.settings.modify.system"
+      || action.id === "org.freedesktop.hostname1.set-static-hostname"
+      || action.id === "org.freedesktop.hostname1.set-hostname"
+      || action.id === "org.freedesktop.Flatpak.app-install"
+      || action.id === "org.freedesktop.Flatpak.runtime-install"
+      || action.id === "org.freedesktop.Flatpak.app-uninstall"
+      || action.id === "org.freedesktop.Flatpak.runtime-uninstall"
+      || action.id === "org.freedesktop.Flatpak.modify-repo"
+      || action.id === "org.gnome.controlcenter.datetime.configure"
+    ) &&
+    !subject.local &&
+    subject.active &&
+    subject.isInGroup("wheel")) {
         return polkit.Result.AUTH_ADMIN_KEEP;
+    }
+    if ((action.id === "org.opensuse.cupspkhelper.mechanism.all-edit"
+      || action.id === "org.gnome.controlcenter.remote-session-helper"
+      || action.id === "org.gnome.controlcenter.remote-login-helper"
+      || action.id === "org.gnome.controlcenter.user-accounts.administration"
+    ) &&
+    !subject.local &&
+    subject.active &&
+    subject.isInGroup("wheel")) {
+        // return polkit.Result.AUTH_ADMIN_KEEP; // uncomment this line to allow managing more dangerous settings over remote desktop
+        return polkit.Result.NOT_HANDLED;
     }
 });
 EOF
-chmod a+r /etc/polkit-1/rules.d/50-remote-auth-admin.rules
+chmod a+r /etc/polkit-1/rules.d/zzz-remote-auth-admin.rules
 # Allow password-less login if user has no password (nopasswdlogin group maintained by koi-nopasswdlogin.service)
-cp /etc/pam.d/gdm-password /etc/pam.d/gdm-password.old
+cp /etc/pam.d/gdm-password /etc/pam.d/gdm-password.old || cp /usr/lib/pam.d/gdm-password /etc/pam.d/gdm-password.old
 echo "auth        sufficient    pam_succeed_if.so user ingroup nopasswdlogin" > /etc/pam.d/gdm-password
 cat /etc/pam.d/gdm-password.old >> /etc/pam.d/gdm-password
 rm /etc/pam.d/gdm-password.old

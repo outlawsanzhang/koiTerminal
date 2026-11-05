@@ -13,6 +13,9 @@ ExecStartPre=/usr/bin/sh -c ' \
         /usr/bin/openssl req -new -newkey rsa:4096 -days 7200 -nodes -x509 -subj "/C=SE/ST=NONE/L=NONE/O=GNOME/CN=gnome.org" -out "$GRDCERTDIR/grd-tls.crt" -keyout "$GRDCERTDIR/grd-tls.key" && \
         /usr/bin/grdctl rdp set-tls-cert "$GRDCERTDIR/grd-tls.crt" && \
         /usr/bin/grdctl rdp set-tls-key "$GRDCERTDIR/grd-tls.key" && \
+        /usr/bin/grep tls-cert= /etc/gnome-remote-desktop/grd.conf && \
+        /usr/bin/grep tls-key= /etc/gnome-remote-desktop/grd.conf && \
+        /usr/bin/grep enabled=true /etc/gnome-remote-desktop/grd.conf && \
         /usr/bin/touch "$GRDCERTDIR/refreshed-on-vm.marker"; \
     fi \
 '
@@ -31,7 +34,7 @@ ExecStart=/usr/bin/python3 -c 'import subprocess; \
     f.close(); \
     print("Done."); \
 '
-ExecStartPost=+/usr/bin/systemctl restart gnome-remote-desktop
+ExecStartPost=+/usr/bin/sh -c 'while ! /usr/bin/systemctl is-active gdm; do /usr/bin/sleep 1; done; /usr/bin/sleep 5; /usr/bin/systemctl restart gnome-remote-desktop'
 
 # Restart=on-failure
 User=gnome-remote-desktop
@@ -68,7 +71,7 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@aio @chown @keyring @memlock @mount @privileged @resources @setuid memfd_create
 SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/gnome-remote-desktop
+ReadWritePaths=/var/lib/gnome-remote-desktop /etc/gnome-remote-desktop
 
 # Triggered only
 # [Install]

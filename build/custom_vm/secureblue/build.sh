@@ -24,7 +24,7 @@ parse_options() {
                 workdir="${OPTARG%/}"
                 ;;
             s)
-                echo "Starting from step: "
+                echo "Starting from step: " | grep "Starting from step"
                 read startfrom
                 ;;
             *)
@@ -270,4 +270,4 @@ execute_step 9 step_9 ""
 DESCRIPTION="Done."
 execute_step 99 echo ""
 
-set -x
+set +ex

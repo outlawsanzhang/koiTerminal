@@ -25,6 +25,7 @@ Once this repo is in a more presentable state (>=3 distros successfully supporte
 ### Table of contents <!-- UPDATE -->
 - [Features](#added-features)
 - [Disclaimers](#disclaimers)
+- [AI statement](#ai-statement)
 - [Plans](#progress-and-plans)
 - [How to use](#how-to-use)
 - [How to build](#how-to-build-koiterminal)
@@ -88,13 +89,6 @@ These goals may change, and they may or may not be achievable. We will have to s
     - [ ] Debian GUI
     - [ ] Alpine GUI
     - [ ] NixOS GUI
-- [ ] Fix Secureblue SELinux issue
-    - https://www.man7.org/linux//man-pages/man8/checkmodule.8.html
-    - https://github.com/SELinuxProject/selinux/wiki/Fix-Policy-Problems
-    - https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tag/?h=v6.12.115
-    - https://man7.org/linux/man-pages/man5/semanage.conf.5.html
-    - git clone secureblue to get their policies
-    - modify /etc/selinux/semanage.conf to set policydb version
 - [ ] FIXME for Secureblue image
     - [X] Support port-forwarding and network proxies out-of-the-box
     - [ ] fix audio. sometime there's a loud noise during shutdown
@@ -106,7 +100,7 @@ These goals may change, and they may or may not be achievable. We will have to s
         - [ ] implement SAF over vsock. It should be the host accessing files of the guest, not the other way around, Google
     - [ ] Fix double-printing of systemd unit launch progress messages at boot
         - Does not honor some [kernel arguments](https://www.freedesktop.org/software/systemd/man/latest/kernel-command-line.html) (See `man kernel-command-line`)
-    - [ ]  (stretch) fix build script efficiency (depends on Secureblue and GitHub Actions)
+    - [ ] Make our own branch of the Secureblue OSTree image to handle SELinux database and misc updates (base on Secureblue and use GitHub Actions)
 - [ ] FIXME for serial console
     - [X] Make pty changes work
     - [ ] Keyboard ctrl/alt release not recognized
