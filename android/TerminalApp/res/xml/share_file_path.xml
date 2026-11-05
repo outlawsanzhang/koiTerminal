@@ -17,5 +17,6 @@
 <paths>
     <files-path path="bugreport/" name="bugreport" />
     <files-path path="profiling/" name="profiling" />
+    <files-path path="remote_desktop/" name="remote_desktop" />
 </paths>
 

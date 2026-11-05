@@ -43,7 +43,7 @@ object ShortcutHandler {
                 return true
             }
             ShortcutAction.TOGGLE_DISPLAY -> {
-                mainViewModel.toggleDisplay()
+                mainViewModel.toggleRemoteDesktopDialog()
                 return true
             }
             else -> {}

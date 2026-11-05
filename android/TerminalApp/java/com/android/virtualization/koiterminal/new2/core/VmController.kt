@@ -358,6 +358,9 @@ object VmController {
         }
     }
 
+    val remoteDesktop: InstalledImage.RemoteDesktop?
+        get() = _guestAgentController.value?.remoteDesktop
+
     fun start(customConfigPath: String? = null) {
         if (_vmState.value is VmState.Running || _vmState.value is VmState.Starting) return
 

@@ -178,6 +178,9 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
     private val _displayState = MutableStateFlow<DisplayState>(DisplayState.Hidden)
     val displayState: StateFlow<DisplayState> = _displayState.asStateFlow()
 
+    private val _remoteDesktopDialogState = MutableStateFlow(false)
+    val remoteDesktopDialogState: StateFlow<Boolean> = _remoteDesktopDialogState.asStateFlow()
+
     private val _isFullscreen = MutableStateFlow(false)
     val isFullscreen: StateFlow<Boolean> = _isFullscreen.asStateFlow()
 
@@ -452,6 +455,10 @@ class MainViewModel(application: Application, savedStateHandle: SavedStateHandle
             } else {
                 DisplayState.Hidden
             }
+    }
+
+    fun toggleRemoteDesktopDialog() {
+        _remoteDesktopDialogState.value = !_remoteDesktopDialogState.value
     }
 
     fun setIsFullscreen(enabled: Boolean) {
