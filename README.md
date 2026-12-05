@@ -2,7 +2,7 @@
 A more permissive version of the Linux Terminal app with finer VM permission control, forked from the GrapheneOS repo, supporting custom virtual machine images (such as Secureblue). Currently in alpha stage. <!-- UPDATE -->
 
 > [!IMPORTANT]
-> For GrapheneOS users, new restrictions since around 2026070500 require additional `adb` permission grants. Please search the [How to use](#how-to-use) section for `hidden_api`.
+> Did koiTerminal break after updating Android? Please refer to [BREAKAGE.md](BREAKAGE.md) for fixes.
 
 
 <img src="https://raw.githubusercontent.com/outlawsanzhang/koiTerminal/refs/heads/koiterminal/assets/secureblue-2026032000.jpg" width="50%" height="50%">
