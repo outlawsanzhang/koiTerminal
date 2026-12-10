@@ -22,24 +22,46 @@ use rsbinder::*;
 mod aidl {
     rsbinder::include_aidl!("aidl");
 }
-use guest_agent::GuestAgent;
+mod aidl_qpr2 {
+    rsbinder::include_aidl!("aidl_qpr2");
+}
+use guest_agent::{GuestAgent, GuestAgentQPR2};
 // use debian_aidl_interface::binder::Strong;
 use aidl::android::system::virtualmachineservice::IVirtualMachineService::IVirtualMachineService;
+use aidl_qpr2::android::system::virtualmachineservice::IVirtualMachineService::{IVirtualMachineService as IVirtualMachineServiceQPR2};
 use crate::debian_service::DebianService;
 use crate::debian_service::{KoiService, PROTOCOL_V2};
 use anyhow::{Context, Result};
-use rsbinder::rpc::{RpcSession, transport::VsockTransport};
+use rsbinder::rpc::{RpcServer, RpcSession, transport::VsockTransport};
 use vsock::VMADDR_CID_HOST;
 use std::{panic, thread, time};
 use std::process::exit;
 use std::sync::Arc;
 use log::{error, warn, info};
 
+const GUEST_AGENT_PORT: u32 = 5000;
+
 fn binder_err<T: std::fmt::Debug>(message: &str) -> impl Fn(T) -> Status
 {
     let message_str = message.to_string();
     let wrapper = move |e| Status::new_service_specific_error(-1, Some(format!("{message_str}: {e:?}")));
     wrapper
+}
+
+pub fn run_as_server(vsock_port: u32, binder: rsbinder::SIBinder) -> Arc<RpcServer> {
+    // rsbinder now supports android/vsock.
+    let vsock_cid = vsock::get_local_cid().expect("Could not determine local CID");
+    info!("Setting up guest agent rpc server at vsock {vsock_cid}:{vsock_port}");
+    let server = RpcServer::setup_vsock_server(vsock_cid, vsock_port) // no loopback allowed
+        .inspect_err(|e| error!("Failed to start guest agent rpc server at {vsock_cid}:{vsock_port}: {e}")).unwrap();
+    info!("Setting up android16+ sessions");
+    server.set_android13plus(PROTOCOL_V2);
+    info!("Negotiating max threads");
+    server.set_max_threads(4);
+    info!("Running in background");
+    server.set_root(binder).expect("Failed to populate guest agent root");
+    server.run_background(); // dedicated thread outside tokio
+    server
 }
 
 pub struct DeathReporter {
@@ -62,7 +84,7 @@ pub fn umask(umask: u32) {
 	unsafe { libc::umask(umask as libc::mode_t); }
 }
 
-fn get_vms_rpc_binder(death_recipient: Arc<DeathReporter>) -> Result<(RpcSession, Strong<dyn IVirtualMachineService>)> {
+fn get_vms_rpc_binder(death_recipient: Arc<DeathReporter>) -> Result<(RpcSession, rsbinder::SIBinder)> {
     let vsock_cid = vsock::get_local_cid().context("Could not determine local CID")?;
     let vsock_port = vsock_cid;
     info!("Starting guest agent with cid={vsock_cid}");
@@ -83,11 +105,7 @@ fn get_vms_rpc_binder(death_recipient: Arc<DeathReporter>) -> Result<(RpcSession
         .get_root().map_err(binder_err("Could not get binder for IVirtualMachineService"))?;
     info!("Obtained binder for IVirtualMachineService");
     binder.link_to_death_arc(&death_recipient).map_err(|e| warn!("Could not link to death recipient: {e:?}")).ok();
-    info!("Obtaining IVirtualMachineService");
-    let iface: Strong<dyn IVirtualMachineService> = <dyn IVirtualMachineService as FromIBinder>::try_from(binder)
-        .map_err(binder_err("Could not cast binder to interface IVirtualMachineService"))?;
-    info!("Obtained IVirtualMachineService");
-    Ok((session, iface))
+    Ok((session, binder))
 }
 
 fn main() -> Result<()> {
@@ -113,15 +131,28 @@ fn main() -> Result<()> {
     info!("KoiService::new_rpc_server() completed");
 
     let death_recipient = Arc::new(DeathReporter::new("IVirtualMachineService"));
-    let session_service = get_vms_rpc_binder(death_recipient.clone());
-    match session_service {
-        Ok((_session, service)) => {
-            info!("Creating guest_agent");
-            let guest_agent = GuestAgent::new_binder();
-            info!("Created guest_agent");
+    let session_binder = get_vms_rpc_binder(death_recipient.clone());
+    info!("Creating guest_agent");
+    let guest_agent = GuestAgent::new_binder();
+    let guest_agent_qpr2 = GuestAgentQPR2::new_binder();
+    info!("Created guest_agent");
+    let mut guest_agent_server: Option<Arc<RpcServer>> = None;
+    match session_binder {
+        Ok((_session, binder)) => {
             info!("Registering guest agent");
+            let service: Strong<dyn IVirtualMachineService> = <dyn IVirtualMachineService as FromIBinder>::try_from(binder.clone())
+                .map_err(binder_err("Could not cast binder to interface IVirtualMachineService"))?;
             if let Err(e) = service.registerGuestAgent(&guest_agent) {
                 error!("Failed to register GuestAgent: {e:?}");
+                info!("Retrying with the new GuestAgent API in Android 17 QPR2");
+                let service: Strong<dyn IVirtualMachineServiceQPR2> = <dyn IVirtualMachineServiceQPR2 as FromIBinder>::try_from(binder.clone())
+                    .map_err(binder_err("Could not cast binder to interface IVirtualMachineService"))?;
+                guest_agent_server = Some(run_as_server(GUEST_AGENT_PORT, guest_agent_qpr2.as_binder()));
+                if let Err(e) = service.registerGuestAgent(GUEST_AGENT_PORT.try_into().unwrap()) {
+                    error!("Failed to register GuestAgentQPR2: {e:?}");
+                } else {
+                    info!("linux_vm_manager with debian service started, and guest agent registered");
+                }
             } else {
                 info!("linux_vm_manager with debian service started, and guest agent registered");
             }
@@ -135,6 +166,9 @@ fn main() -> Result<()> {
     thread::sleep(time::Duration::from_hours(24*365242));
     debian_server.join_workers();
     koi_server.join_workers();
+    if let Some(server) = guest_agent_server {
+        server.join_workers();
+    }
 
     info!("linux_vm_manager is shutting down");
 

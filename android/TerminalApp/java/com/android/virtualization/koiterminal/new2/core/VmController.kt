@@ -315,6 +315,25 @@ object VmController {
 
                         override fun onGuestAgentRegistered(
                             vm: VirtualMachine,
+                            port: Int,
+                        ) {
+                            Log.d(TAG, "Guest agent registered with new API in 17 QPR2")
+                            var binder: IBinder? = null
+                            try {
+                                binder = vm.connectToVsockServer(port.toLong())
+                            } catch (e: Exception) {
+                                _vmState.value =
+                                    VmState.Error(
+                                        RuntimeException("Failed to connect to guest agent", e)
+                                    )
+                                return
+                            }
+                            val guestAgent = IGuestAgent.Stub.asInterface(binder)
+                            onGuestAgentRegistered(vm, guestAgent)
+                        }
+
+                        override fun onGuestAgentRegistered(
+                            vm: VirtualMachine,
                             guestAgent: IGuestAgent,
                         ) {
                             Log.d(TAG, "Guest agent registered. Imply AIDL connection")
@@ -325,7 +344,7 @@ object VmController {
                             } catch (e: Exception) {
                                 _vmState.value =
                                     VmState.Error(
-                                        RuntimeException("Failed to connect to guest agent", e)
+                                        RuntimeException("Failed to connect to guest agent debian service", e)
                                     )
                                 return
                             }

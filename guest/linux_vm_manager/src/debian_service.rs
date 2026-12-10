@@ -15,7 +15,7 @@
 use anyhow::anyhow;
 use rsbinder::*;
 use crate::aidl;
-use crate::binder_err;
+use crate::{binder_err, run_as_server};
 use {
     aidl::com::android::virtualization::debian::aidl::{
         IDebianService::{BnDebianService, IDebianService, VSOCK_PORT},
@@ -67,18 +67,8 @@ impl DebianService {
 
         let binder = BnDebianService::new_binder_with_features(service, BinderFeatures::default());
 
-        // rsbinder now supports android/vsock.
         let vsock_port: u32 = VSOCK_PORT.try_into().unwrap();
-        info!("Setting up debian service rpc server at vsock {vsock_cid}:{vsock_port}");
-        let server = RpcServer::setup_vsock_server(vsock_cid, vsock_port) // no loopback allowed
-            .inspect_err(|e| error!("Failed to start debian service rpc server at {vsock_cid}:{vsock_port}: {e}")).unwrap();
-        info!("Setting up android16+ sessions");
-        server.set_android13plus(PROTOCOL_V2);
-        info!("Negotiating max threads");
-        server.set_max_threads(4);
-        info!("Running in background");
-        server.set_root(binder.as_binder()).expect("Failed to populate debian service root");
-        server.run_background(); // dedicated thread outside tokio
+        let server = run_as_server(vsock_port, binder.as_binder());
         server
     }
 

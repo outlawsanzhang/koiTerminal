@@ -171,4 +171,11 @@ public interface VirtualMachineCallback {
      */
     default void onGuestAgentRegistered(
             @NonNull VirtualMachine vm, @NonNull IGuestAgent guestAgent) {}
+    /**
+     * Called when guest agent is registered.
+     *
+     * @hide
+     */
+    default void onGuestAgentRegistered(
+            @NonNull VirtualMachine vm, int port) {}
 }

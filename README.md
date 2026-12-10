@@ -89,6 +89,11 @@ These goals may change, and they may or may not be achievable. We will have to s
     - [ ] Debian GUI
     - [ ] Alpine GUI
     - [ ] NixOS GUI
+- [ ] TODO for porting
+    - [ ] fix agent breakage
+        - ? bypass agent registration?
+        - ? check if agent can get better error message?
+        - ? have app use new version too?
 - [ ] FIXME for Secureblue image
     - [X] Support port-forwarding and network proxies out-of-the-box
     - [ ] fix audio. sometime there's a loud noise during shutdown
