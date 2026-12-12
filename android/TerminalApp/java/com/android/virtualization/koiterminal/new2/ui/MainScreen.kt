@@ -136,6 +136,7 @@ import com.android.virtualization.koiterminal.new2.ui.main.SettingsTabInfo
 import com.android.virtualization.koiterminal.new2.ui.main.SettingsViewModel
 import com.android.virtualization.koiterminal.new2.ui.main.TerminalTabInfo
 import com.android.virtualization.koiterminal.new2.ui.main.ThemeViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -284,6 +285,14 @@ fun MainScreen(viewModel: MainViewModel) {
                     when (val state = lastValidState) {
                         is MainUiState.Ready -> {
                             // VM will soon be booting
+                            LaunchedEffect(lastValidState) {
+                                // ... unless it is stuck
+                                delay(2000)
+                                if (uiState is MainUiState.Ready) {
+                                    Log.d("MainScreen", "UI stuck in MainUiState.Ready for 2 seconds. Reinitializing Installer.")
+                                    Installer.initialize(context)
+                                }
+                            }
                         }
                         is MainUiState.Stopped -> {
                             // Activity will finish
