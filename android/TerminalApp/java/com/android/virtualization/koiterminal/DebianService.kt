@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 internal class DebianService(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val image: InstalledImage,
     private val guestAgent: IGuestAgent,
     private val service: IDebianService,
 ) : DebianServiceBase {

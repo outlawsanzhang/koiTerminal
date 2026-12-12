@@ -29,6 +29,7 @@ import com.android.virtualization.debian.aidl.SearchFileInfo
 import com.android.virtualization.koiterminal.ClipboardController
 import com.android.virtualization.koiterminal.DebianService
 import com.android.virtualization.koiterminal.DebianServiceBase
+import com.android.virtualization.koiterminal.InstalledImage
 import com.android.virtualization.koiterminal.PortsStateManager
 import com.android.virtualization.koiterminal.SftpClient
 import com.android.virtualization.koiterminal.StorageBalloonWorker
@@ -68,9 +69,10 @@ data class OpenPort(val port: Int, val name: String, val isForwarded: Boolean) {
  */
 class GuestAgentController(
     private val context: Context,
-    private val aidlGuestAgent: Boolean,
+    private val image: InstalledImage,
     private val scope: CoroutineScope,
 ) {
+    private val aidlGuestAgent = image.isAidlGuestAgent()
     private val controllerJob = SupervisorJob(scope.coroutineContext[Job])
     private val controllerScope = CoroutineScope(scope.coroutineContext + controllerJob)
 
@@ -120,7 +122,7 @@ class GuestAgentController(
                 stopOnControlThread()
             }
             val serviceInstance =
-                DebianService(context, controllerScope, guestAgent, service)
+                DebianService(context, controllerScope, image, guestAgent, service)
             debianService = serviceInstance
 
             withContext(Dispatchers.IO) {

@@ -383,7 +383,7 @@ object VmController {
 
                 _guestAgentController.value?.stop()
                 _guestAgentController.value =
-                    GuestAgentController(context, image.isAidlGuestAgent(), repositoryScope)
+                    GuestAgentController(context, image, repositoryScope)
 
                 // Order of priority for setting VM memory size:
                 //  1. shared pref (set by user)
