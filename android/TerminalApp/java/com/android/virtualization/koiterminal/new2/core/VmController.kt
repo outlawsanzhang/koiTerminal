@@ -402,7 +402,7 @@ object VmController {
                 // already
                 //    deployed guest images that might still have hugepages enabled in their
                 // vm_config.json.
-                val json = ConfigJson.from(context, configPath).disableHugepages()
+                val json = ConfigJson.from(context, configPath).disableHugepages().setSharedPaths(arrayOf()) // drop all shared paths for now. TODO: implement control
                 vmConfigJson = json
                 val effectiveUseVirtioConsole =
                     json.use_virtio_console
