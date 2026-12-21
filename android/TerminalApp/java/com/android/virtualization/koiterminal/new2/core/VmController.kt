@@ -852,6 +852,16 @@ object VmController {
 
     internal fun handleVmError(vm: VirtualMachine?, message: String, exception: Exception? = null) {
         if (vm == virtualMachine) {
+            val fileNotFound = exception?.let {
+                var cause: Throwable? = exception
+                while (cause != null && cause !is java.io.FileNotFoundException) {
+                    cause = cause.cause
+                }
+                cause
+            }
+            if (fileNotFound != null) {
+                Log.e(TAG, "VM launch failed with FileNotFoundException:", fileNotFound)
+            }
             _vmState.value = exception?.let { VmState.Error(message, it) } ?: VmState.Error(message)
             // This eventually calls `ForwarderHost.shutdown`, which is a blocking jni call. We're
             // keeping it on the control thread until we see hangs/errors.
