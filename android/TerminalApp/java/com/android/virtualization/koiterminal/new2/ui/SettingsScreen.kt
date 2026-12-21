@@ -1032,7 +1032,7 @@ fun AdvancedPage(
                 )
             }
 
-            if (true) { // Flags.vhostUserNetwork()
+            if (false) { // Flags.vhostUserNetwork()
                 HorizontalDivider()
                 SettingsListItem(
                     modifier =
@@ -1054,7 +1054,7 @@ fun AdvancedPage(
                 )
             }
 
-            if (true) { // Flags.terminalUsbSupport()
+            if (false) { // Flags.terminalUsbSupport()
                 HorizontalDivider()
                 SettingsListItem(
                     modifier =
