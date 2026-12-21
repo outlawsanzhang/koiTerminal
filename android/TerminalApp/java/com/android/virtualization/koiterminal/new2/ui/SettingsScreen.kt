@@ -218,7 +218,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: MainViewModel = viewModel()) {
 
     val destinations = remember {
         SettingsDestination.values().filter {
-            it != SettingsDestination.SharedFolders || true // Flags.selectiveHostFileSharing()
+            it != SettingsDestination.SharedFolders || false // Flags.selectiveHostFileSharing(). Hide this before sharing is working properly
         }
     }
 

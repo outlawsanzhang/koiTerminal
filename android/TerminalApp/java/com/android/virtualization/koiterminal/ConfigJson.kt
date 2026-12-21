@@ -26,6 +26,7 @@ import android.view.WindowManager
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import java.io.BufferedReader
+import java.io.File
 import java.io.FileReader
 import java.io.IOException
 import java.io.Reader
@@ -84,6 +85,10 @@ internal data class ConfigJson(
 
     fun disableHugepages(): ConfigJson {
         return this.copy(hugepages = false)
+    }
+
+    fun setSharedPaths(paths: Array<String>): ConfigJson {
+        return this.copy(sharedPath = paths.map { SharedPathJson(it) }.toTypedArray())
     }
 
     fun getMemoryMiB(): Int {
@@ -181,10 +186,14 @@ internal data class ConfigJson(
         fun toConfig(context: Context): VirtualMachineCustomImageConfig.SharedPath? {
             try {
                 val terminalUid = getTerminalUid(context)
-                if (sharedPath?.contains("emulated") == true) {
+                if (sharedPath == null) return null
+                // At least this is what Google currently recommends:
+                // https://developer.android.com/privacy-and-security/risks/path-traversal
+                val canonPath = File(sharedPath).canonicalPath
+                if (canonPath == STORAGE_ROOT || canonPath?.startsWith(STORAGE_ROOT + "/") == true) {
                     if (Environment.isExternalStorageManager()) {
                         val currentUserId = context.userId
-                        val path = "$sharedPath/$currentUserId"
+                        val path = "$STORAGE_ROOT/$currentUserId" + canonPath.removePrefix(STORAGE_ROOT)
                         return VirtualMachineCustomImageConfig.SharedPath(
                             path,
                             terminalUid,
@@ -216,6 +225,7 @@ internal data class ConfigJson(
         companion object {
             private const val GUEST_UID = 1000
             private const val GUEST_GID = 100
+            private const val STORAGE_ROOT = "/storage/emulated"
         }
     }
 
